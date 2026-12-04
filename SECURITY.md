@@ -22,8 +22,9 @@ advisory is out.
 
 - **Yank** a release: hosts stop offering it as an update.
 - **Delist** a bot with an advisory: it leaves the catalog.
-- **Revoke** a publisher key: it is listed in the catalog's revoked keys, and releases it
-  signed are treated as yanked.
+- **Revoke** a publisher key: it is listed in the catalog's revoked keys. Releases it signed
+  are never offered as the latest, and hosts refuse to install them. A server already running
+  one shows a warning.
 
 The registry cannot turn off a bot on any server. Each server's operator decides. Hosts show
 advisories when they check for updates.
@@ -34,8 +35,8 @@ advisories when they check for updates.
 2. Make a new key with `zbot keygen`.
 3. In one pull request to your publisher file, set the old key's `status` to `"revoked"`
    with `revoked = "<date>"`, and add the new key. A maintainer publishes an advisory that
-   lists the revoked key. Hosts see both on their next update check, and every release the
-   old key signed is treated as yanked.
+   lists the revoked key. Hosts see both on their next update check, and refuse to install any
+   release the old key signed.
 4. After it merges, release again, signed with the new key. The pull request needs the
    `key-transition` label from a maintainer.
 5. Every server that installed your bot must reinstall it. Hosts trust the key they first

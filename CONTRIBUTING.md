@@ -20,8 +20,8 @@ CONTRIBUTING file explains how.
    workflow on a version tag. Signing uses the bot's publisher key, never the registry key.
 2. Run `zbot submit --registry . --package <file> --url <release asset url> --publisher <handle>`
    from a branch of this repository.
-3. Fill in any `TODO(zbot)` lines, then run the same `zbot submit` again (or
-   `zreg validate --repo .`).
+3. Fill in any `TODO(zbot)` lines, then run the same `zbot submit` again, and
+   `zreg validate --repo .`, which also checks the README rules.
 4. Open a pull request with one bot. The `zaun-registry/validate` check must pass.
 
 After the merge, the publish workflow re-hosts the package and signs a new catalog. The
