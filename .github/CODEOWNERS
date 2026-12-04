@@ -1,2 +1,3 @@
-# Who must approve a change. Only the core team merges in the official registry.
-*    @zaunchat/core
+# Who must approve a change. Only the core maintainers merge in the official registry.
+# One maintainer for now; swap in the @zaunchat/core team when it exists.
+*    @abdulrahman1s
