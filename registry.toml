@@ -1,0 +1,12 @@
+# registry.toml: this registry's identity and policy.
+# Format: https://github.com/zaunchat/zaun-registry/blob/main/schemas/registry.schema.json
+spec = 1
+name = "Zaun Official Bots"
+profile = "official"
+# The public key that signs catalog.json: the `key` of the .pub file `zreg keygen` writes.
+key = "REPLACE-WITH-REGISTRY-PUBLIC-KEY"
+catalog_url = "https://zaunchat.github.io/official-bots/catalog.json"
+homepage = "https://github.com/zaunchat/official-bots"
+
+# Every policy field has a default; see the registry specification.
+[policy]

@@ -1,0 +1,36 @@
+name: Publisher or name dispute
+description: Claim a namespace, dispute a name, or ask for a bot to be transferred.
+title: "Dispute: <namespace or app_id>"
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Maintainers handle disputes by hand. Only they can apply the maintainer-override
+        label that a transfer needs.
+  - type: input
+    id: subject
+    attributes:
+      label: Namespace or app id
+      description: Such as org.example or org.example.music.
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What you ask for
+      options:
+        - Transfer a bot to me
+        - Give me a namespace someone else holds
+        - Rename or remove a confusing name
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: proof
+    attributes:
+      label: Why it is yours
+      description: >-
+        For a domain namespace, link https://<domain>/.well-known/zaun-publisher.txt. For a
+        transfer, link the current publisher's agreement if you have it.
+    validations:
+      required: true

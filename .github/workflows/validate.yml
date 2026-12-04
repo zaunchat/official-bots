@@ -1,0 +1,42 @@
+# The required check for every pull request: `zaun-registry/validate`.
+#
+# This runs on pull_request_target, so it runs the copy of this file on the base branch, with
+# a token for this repository. The reusable workflow it calls reads the pull request as data
+# only and never runs anything from it. Do not add steps here: every step in a
+# pull_request_target workflow runs with that token.
+#
+# zreg is a released binary checked against zreg-sha256, never built from source: the check
+# may not use a cache, and a build without one is slow (see README.md).
+#
+# Before the first pull request, replace the three pinned values below with those of a zreg
+# release (its release notes list zreg-version and zreg-sha256; the commit is the one its
+# zreg-v<version> tag points at). A registry maintainer updates all three together, in
+# their own pull request.
+#
+# A gating label (maintainer-override, key-transition) counts only when the maintainer who
+# applied it, who is not the pull request's author, has approved its current commit. Approve first, then apply the
+# label; an approval alone does not start a run, so re-run the check after approving.
+# `edited` runs the check again when the base branch of a pull request changes.
+name: Validate
+
+on:
+  # Why pull_request_target: the called workflow checks out the head as
+  # data only, without credentials, and runs only the pinned zreg binary.
+  pull_request_target: # zizmor: ignore[dangerous-triggers]
+    types: [opened, synchronize, reopened, labeled, unlabeled, edited]
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  validate:
+    # The most the called jobs may use; each job there asks for less.
+    permissions:
+      contents: read # check out the base and the head
+      issues: read # label events
+      pull-requests: write # read reviews and files; post the review comment and labels
+      statuses: write # the zaun-registry/validate commit status
+    uses: zaunchat/zaun-registry/.github/workflows/validate-submission.yml@0000000000000000000000000000000000000000 # zreg-v0.1.0
+    with:
+      zreg-version: "0.1.0"
+      zreg-sha256: "0000000000000000000000000000000000000000000000000000000000000000"

@@ -1,0 +1,40 @@
+name: Report a bot
+description: A listed bot is broken, misleading, copies someone else's work, or breaks the rules.
+title: "Report: <app_id>"
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        If the bot is malicious or steals data, report it privately from the Security tab
+        instead. This form is public.
+  - type: input
+    id: app_id
+    attributes:
+      label: App id
+      description: The bot's app id, such as io.github.example.ping.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The version you looked at, if it matters.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What is wrong
+      options:
+        - It does not work
+        - The listing is misleading
+        - It pretends to be someone else
+        - It copies someone else's work
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: What you saw, and how to see it again.
+    validations:
+      required: true

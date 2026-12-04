@@ -1,0 +1,48 @@
+# Publishes the registry: re-hosts new releases, signs catalog.json and deploys it to GitHub
+# Pages. It runs on every push to main, once a week to re-sign the catalog before it
+# expires, and by hand.
+#
+# Setup, once:
+# - Settings > Pages: source "GitHub Actions".
+# - Settings > Environments: create `publish`, allow only the main branch, and add the secret
+#   ZREG_SIGNING_KEY with the whole text of the registry key file from `zreg keygen`.
+# - Settings > General: turn on immutable releases.
+# - Replace the pinned values below, as in validate.yml.
+# - Run this workflow by hand once with first-build checked, before any catalog is live.
+#   zreg refuses first-build once a catalog is served at catalog_url.
+# - Settings > Environments > github-pages: allow deployments only from main.
+name: Publish
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    # Weekly re-sign. A catalog expires 30 days after it is signed by default.
+    - cron: "23 5 * * 1"
+  workflow_dispatch:
+    inputs:
+      first-build:
+        description: Only for the very first publish, before any catalog is live.
+        type: boolean
+        default: false
+
+permissions: {}
+
+# One publish at a time, and never cancelled halfway: the catalog serial only goes up.
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    # The most the called jobs may use; each job there asks for less.
+    permissions:
+      contents: write # re-host new releases as GitHub releases of this repository
+      pages: write # deploy the signed catalog to GitHub Pages
+      id-token: write # deploy-pages proves the run's identity with an OIDC token
+      actions: write # re-enable this workflow so its weekly schedule stays on
+    uses: zaunchat/zaun-registry/.github/workflows/publish-registry.yml@0000000000000000000000000000000000000000 # zreg-v0.1.0
+    with:
+      zreg-version: "0.1.0"
+      zreg-sha256: "0000000000000000000000000000000000000000000000000000000000000000"
+      first-build: ${{ inputs.first-build == true }}
