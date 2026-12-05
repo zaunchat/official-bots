@@ -1,0 +1,15 @@
+# APPEND-ONLY. `zbot submit` adds one [[release]] row per version after it has
+# verified the signed package. Once a row is merged, only `yanked` may be set on it.
+# Format: https://github.com/zaunchat/zaun-registry/blob/main/schemas/releases.schema.json
+
+[[release]]
+version = "1.0.0"
+channel = "stable"
+url = "https://github.com/zaunchat/official-bots/releases/download/welcome-v1.0.0/chat.zaun.welcome-1.0.0.zbot"
+sha3 = "5b4b99e7cca44a6b9faef558fd935711205f2be82d8804a54f3017e242e828b6"
+header_hash = "f620ee81bcfea80b32df6b4109d1d3e5043cff0507ad123d435e70791ae55737"
+size = 496932
+key = "DquaRhfIhonUOVXnK1Y2WCuz12m6d9bPe9WbA7va4Gk"
+source_rev = "00b9ed9f43f73d81654e2c30c2edc9dcc710b98f"
+repo_id = 1484110932
+date = "2026-12-05"

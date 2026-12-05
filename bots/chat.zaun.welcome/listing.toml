@@ -1,0 +1,27 @@
+# How the bot is presented.
+# Format: https://github.com/zaunchat/zaun-registry/blob/main/schemas/listing.schema.json
+
+publisher = "zaun"
+summary = "Greets new members in a channel you pick, with your own message and an optional direct message."
+categories = ["community"]
+tags = ["welcome", "greeting", "onboarding", "members"]
+license = "MIT OR Apache-2.0"
+icon = "icon.png"
+
+[source]
+repo = "https://github.com/zaunchat/official-bots"
+
+[links]
+docs = "https://github.com/zaunchat/official-bots/tree/main/sources/welcome"
+support = "https://github.com/zaunchat/official-bots/issues"
+
+[[commands]]
+name = "welcome"
+description = "Set up welcomes: channel, message, dm, show, test or off (community managers only)."
+
+[why]
+VIEW_CHANNEL = "To see the welcome channel."
+SEND_MESSAGES = "To post the welcome in the channel you picked."
+members = "To learn when a new member joins."
+dms = "To send the optional welcome direct message. Members who turned off messages from bots are left alone."
+storage_bytes = "Keeps your welcome settings: the channel, the message and the direct message."
