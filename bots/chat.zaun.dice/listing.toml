@@ -1,0 +1,55 @@
+# How the bot is presented.
+# Format: https://github.com/zaunchat/zaun-registry/blob/main/schemas/listing.schema.json
+
+publisher = "zaun"
+summary = "Rolls dice (/roll 2d6+1), flips coins, picks from a list and draws random numbers."
+categories = ["fun", "games"]
+tags = ["dice", "random", "coin", "games"]
+license = "MIT OR Apache-2.0"
+icon = "icon.png"
+
+[source]
+repo = "https://github.com/zaunchat/official-bots"
+
+[links]
+docs = "https://github.com/zaunchat/official-bots/tree/main/sources/dice"
+support = "https://github.com/zaunchat/official-bots/issues"
+
+[[commands]]
+name = "roll"
+description = "Roll dice, like d20, 2d6+1 or 3d8-2 (one six-sided die if empty)."
+
+[[commands.options]]
+name = "dice"
+description = "The dice to roll."
+
+[[commands]]
+name = "flip"
+description = "Flip a coin."
+
+[[commands]]
+name = "choose"
+description = "Pick one from a list."
+
+[[commands.options]]
+name = "options"
+description = "Choices separated by commas."
+required = true
+
+[[commands]]
+name = "number"
+description = "A random whole number between two numbers."
+
+[[commands.options]]
+name = "min"
+description = "The smallest number."
+required = true
+
+[[commands.options]]
+name = "max"
+description = "The largest number."
+required = true
+
+[why]
+VIEW_CHANNEL = "To see the channel where its commands are used."
+SEND_MESSAGES = "To answer the command with the result."
