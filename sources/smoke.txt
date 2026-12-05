@@ -1,0 +1,30 @@
+# Smoke test of the official bots on a host (zaun-registry/scripts/smoke-bots.sh).
+# Option types: 1 sub-command, 3 string, 4 integer, 7 channel.
+
+# Dice
+run roll [{"name":"dice","type":3,"value":"2d6+1"}] => 2d6 \[[1-6], [1-6]\] \+1 = \*\*([3-9]|1[0-3])\*\*
+run roll [{"name":"dice","type":3,"value":"2d1"}] => a die has 2 to 1000 sides
+run flip => Heads|Tails
+run choose [{"name":"options","type":3,"value":"pizza, tacos, soup"}] => (pizza|tacos|soup)\*\* \(from 3 choices\)
+run number [{"name":"min","type":4,"value":10},{"name":"max","type":4,"value":1}] => between 1 and 10
+
+# Poll: vote, take it back, vote again, then close
+run poll [{"name":"question","type":3,"value":"Lunch?"},{"name":"options","type":3,"value":"pizza, tacos, soup"}] => Lunch\?
+click {msg} {cid:v:} => 1 vote · 100%
+click {msg} {cid:v:} => 0 votes · 0%
+click {msg} {cid:v:} => 1 vote
+click {msg} {cid:c:} => Closed · 1 vote
+run poll [{"name":"question","type":3,"value":"Bad"},{"name":"options","type":3,"value":"only one"}] => at least two options
+
+# Reminders: set one for 10 s, list it, and wait for it
+run remind [{"name":"when","type":3,"value":"10s"},{"name":"text","type":3,"value":"stretch your legs"}] => in 10 seconds
+run remind [{"name":"when","type":3,"value":"soon"},{"name":"text","type":3,"value":"x"}] => doesn't start with a number
+run reminders => stretch your legs
+await 30 => you asked me to remind you.*stretch your legs
+
+# Welcome: pick this channel, write a message, look, test
+run poll [{"name":"question","type":3,"value":"Where am I?"}] => Where am I
+run welcome [{"name":"channel","type":1,"options":[{"name":"channel","type":7,"value":"{channel}"}]}] => will be welcomed in (#|the channel you picked)
+run welcome [{"name":"message","type":1,"options":[{"name":"text","type":3,"value":"Hello {member}, welcome aboard!"}]}] => message is saved
+run welcome [{"name":"show","type":1}] => Hello \{member\}, welcome aboard
+run welcome [{"name":"test","type":1}] => Sent a test welcome
