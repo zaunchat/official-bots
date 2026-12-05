@@ -1,0 +1,40 @@
+# How the bot is presented.
+# Format: https://github.com/zaunchat/zaun-registry/blob/main/schemas/listing.schema.json
+
+publisher = "zaun"
+summary = "Set a reminder with /remind 10m text; you get pinged in the same channel. Survives restarts."
+categories = ["productivity", "utility"]
+tags = ["reminders", "remind", "timer", "schedule"]
+license = "MIT OR Apache-2.0"
+icon = "icon.png"
+
+[source]
+repo = "https://github.com/zaunchat/official-bots"
+
+[links]
+docs = "https://github.com/zaunchat/official-bots/tree/main/sources/reminders"
+support = "https://github.com/zaunchat/official-bots/issues"
+
+[[commands]]
+name = "remind"
+description = "Remind you of something later, in this channel."
+
+[[commands.options]]
+name = "when"
+description = "How long from now, like 10m, 2h, 1d or 1h 30m."
+required = true
+
+[[commands.options]]
+name = "text"
+description = "What to remind you of."
+required = true
+
+[[commands]]
+name = "reminders"
+description = "See your reminders and cancel one."
+
+[why]
+VIEW_CHANNEL = "To see the channel where a reminder was set."
+SEND_MESSAGES = "To post the reminder there, mentioning only the person who set it."
+timers = "To wake up when a reminder is due."
+storage_bytes = "Keeps waiting reminders (who, where, what and when) so they survive restarts."
