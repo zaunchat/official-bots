@@ -41,10 +41,10 @@ jobs:
       pages: write # deploy the signed catalog to GitHub Pages
       id-token: write # deploy-pages proves the run's identity with an OIDC token
       actions: write # re-enable this workflow so its weekly schedule stays on
-    uses: zaunchat/zaun-registry/.github/workflows/publish-registry.yml@c8818a67bba09206e8e28baf26d19f1c48c537e0 # zreg-v0.1.0
+    uses: zaunchat/zaun-registry/.github/workflows/publish-registry.yml@ed97e0e83213a9cad94e0e3df030f026f1502e14 # zreg-v0.1.1
     with:
-      zreg-version: "0.1.0"
-      zreg-sha256: "67f1a7b79dfdb5d3fef0ede90dbee4866d77af139b0b76a616445cd7a34297e3"
+      zreg-version: "0.1.1"
+      zreg-sha256: "a7c0a656e5f8c7e34e447c713daf58c625e6300c2d171c461d571b2d17a3a57f"
       first-build: ${{ inputs.first-build == true }}
     # The sign job reads ZREG_SIGNING_KEY from the `publish` environment; GitHub hands a called
     # workflow's job its environment secrets only when the caller inherits secrets. The called
