@@ -1,0 +1,10 @@
+app_id = "chat.zaun.poll"
+version = "1.0.0"
+name = "Poll"
+description = "Polls with up to ten options as buttons. One vote per member, which they can change or take back; counts update live, and whoever asked closes it to show the result."
+# Posts the poll as an answer to /poll and edits it as votes come in.
+permissions = ["VIEW_CHANNEL", "SEND_MESSAGES", "EMBED_LINKS"]
+
+[capabilities]
+# Open polls and their votes, so they survive restarts. A closed poll's data is deleted.
+storage_bytes = 4194304
