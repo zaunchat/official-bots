@@ -36,7 +36,7 @@ jobs:
       issues: read # label events
       pull-requests: write # read reviews and files; post the review comment and labels
       statuses: write # the zaun-registry/validate commit status
-    uses: zaunchat/zaun-registry/.github/workflows/validate-submission.yml@ed97e0e83213a9cad94e0e3df030f026f1502e14 # zreg-v0.1.1
+    uses: zaunchat/zaun-registry/.github/workflows/validate-submission.yml@8e0d57660fb6c739fa0b48200461510b48776c9a # zreg-v0.1.2
     with:
-      zreg-version: "0.1.1"
-      zreg-sha256: "a7c0a656e5f8c7e34e447c713daf58c625e6300c2d171c461d571b2d17a3a57f"
+      zreg-version: "0.1.2"
+      zreg-sha256: "be8478173e114684fd25b3b5641b7b5e973a6dad38391e0c85014833b74f02b0"
