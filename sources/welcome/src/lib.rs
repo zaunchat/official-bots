@@ -39,16 +39,8 @@ fn channel_welcome(s: &Settings, member_id: &str, name: &str) -> Reply {
     }
 }
 
-/// `#name` of a channel, for messages to the owner.
-fn channel_name(id: &str) -> String {
-    zaun_bot::community::get_channel(id).map_or_else(
-        |_| "a channel I can't see".to_owned(),
-        |c| format!("#{}", c.name),
-    )
-}
-
 fn describe(s: &Settings) -> String {
-    let channel = s.channel.as_deref().map_or("off".to_owned(), channel_name);
+    let channel = s.channel_label();
     let dm =
         s.dm.as_deref()
             .map_or("off".to_owned(), |d| format!("\n> {d}"));
@@ -126,8 +118,16 @@ impl Bot for Welcome {
         let done = match sub.as_str() {
             "channel" => match command.value("channel") {
                 Some(zaun_bot::types::OptionValue::Id(id)) => {
+                    // The host resolves the picked channel; its name is kept for messages to
+                    // the owner (bots cannot look a channel up later).
+                    next.channel_name = command
+                        .resolved
+                        .channels
+                        .iter()
+                        .find(|c| &c.channel_id == id)
+                        .map(|c| c.name.clone());
                     next.channel = Some(id.clone());
-                    format!("New members will be welcomed in {}.", channel_name(id))
+                    format!("New members will be welcomed in {}.", next.channel_label())
                 }
                 _ => "Pick a channel.".to_owned(),
             },
@@ -171,7 +171,7 @@ impl Bot for Welcome {
                     &channel_welcome(&self.settings, &me.member_id, &me.display_name).build(),
                     None,
                 );
-                let name = channel_name(&channel);
+                let name = self.settings.channel_label();
                 let note = match sent {
                     Ok(_) => format!("Sent a test welcome to {name}."),
                     Err(e) => format!(

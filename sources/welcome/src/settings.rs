@@ -12,6 +12,9 @@ pub const MAX_MESSAGE_CHARS: usize = 1500;
 pub struct Settings {
     /// The channel welcomes go to; none means channel welcomes are off.
     pub channel: Option<String>,
+    /// That channel's name when it was picked, for messages to the owner.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channel_name: Option<String>,
     /// The channel message; none means [`DEFAULT_MESSAGE`].
     pub message: Option<String>,
     /// A direct message for the new member; none means no direct message.
@@ -22,6 +25,15 @@ impl Settings {
     /// The channel message template in use.
     pub fn message(&self) -> &str {
         self.message.as_deref().unwrap_or(DEFAULT_MESSAGE)
+    }
+
+    /// How to name the welcome channel to the owner.
+    pub fn channel_label(&self) -> String {
+        match (&self.channel, &self.channel_name) {
+            (None, _) => "off".to_owned(),
+            (Some(_), Some(name)) => format!("#{name}"),
+            (Some(_), None) => "the channel you picked".to_owned(),
+        }
     }
 
     /// Whether the bot welcomes anyone at all.
@@ -97,9 +109,11 @@ mod tests {
     fn round_trips_through_json() {
         let s = Settings {
             channel: Some("C".into()),
+            channel_name: Some("general".into()),
             message: None,
             dm: Some("d".into()),
         };
+        assert_eq!(s.channel_label(), "#general");
         let back: Settings = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
         assert_eq!(back, s);
     }

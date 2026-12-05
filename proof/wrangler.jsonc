@@ -1,0 +1,12 @@
+{
+  // The zaun.chat publisher proof for the official registry (see src/index.js).
+  // Deploy: wrangler deploy (from this directory).
+  "name": "zaun-publisher-proof",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-05",
+  // The bare zaun.chat hostname. Until something else serves it, this Worker answers there:
+  // the proof file, and 404 for every other path.
+  "routes": [{ "pattern": "zaun.chat", "custom_domain": true }],
+  "workers_dev": false,
+  "observability": { "enabled": false }
+}
