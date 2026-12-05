@@ -1,0 +1,35 @@
+# How the bot is presented.
+# Format: https://github.com/zaunchat/zaun-registry/blob/main/schemas/listing.schema.json
+
+publisher = "zaun"
+summary = "Polls with up to ten button options: one vote each, changeable, live counts, closed by whoever asked."
+categories = ["community", "utility"]
+tags = ["poll", "vote", "survey", "buttons"]
+license = "MIT OR Apache-2.0"
+icon = "icon.png"
+
+[source]
+repo = "https://github.com/zaunchat/official-bots"
+
+[links]
+docs = "https://github.com/zaunchat/official-bots/tree/main/sources/poll"
+support = "https://github.com/zaunchat/official-bots/issues"
+
+[[commands]]
+name = "poll"
+description = "Ask a question with buttons to vote on."
+
+[[commands.options]]
+name = "question"
+description = "What to ask."
+required = true
+
+[[commands.options]]
+name = "options"
+description = "Up to 10 choices separated by commas; Yes and No if empty."
+
+[why]
+VIEW_CHANNEL = "To see the channel where /poll is used."
+SEND_MESSAGES = "To post the poll and update its counts."
+EMBED_LINKS = "The poll is shown as an embed with a bar for each option."
+storage_bytes = "Keeps open polls and their votes, so they survive restarts. A closed poll's data is deleted."
