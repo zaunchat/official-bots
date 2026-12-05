@@ -28,3 +28,19 @@ run welcome [{"name":"channel","type":1,"options":[{"name":"channel","type":7,"v
 run welcome [{"name":"message","type":1,"options":[{"name":"text","type":3,"value":"Hello {member}, welcome aboard!"}]}] => message is saved
 run welcome [{"name":"show","type":1}] => Hello \{member\}, welcome aboard
 run welcome [{"name":"test","type":1}] => Sent a test welcome
+
+# Restarts: a waiting reminder and the welcome settings survive the bot being stopped and
+# started; a reminder that came due while the bot was stopped is sent, marked late.
+run remind [{"name":"when","type":3,"value":"40s"},{"name":"text","type":3,"value":"after a restart"}] => in 40 seconds
+host disable chat.zaun.reminders
+host enable chat.zaun.reminders
+run reminders => after a restart
+await 70 => you asked me to remind you.*after a restart
+run remind [{"name":"when","type":3,"value":"10s"},{"name":"text","type":3,"value":"while stopped"}] => in 10 seconds
+host disable chat.zaun.reminders
+sleep 140
+host enable chat.zaun.reminders
+await 40 => late: I was offline when it was due.*while stopped
+host disable chat.zaun.welcome
+host enable chat.zaun.welcome
+run welcome [{"name":"show","type":1}] => Hello \{member\}, welcome aboard
