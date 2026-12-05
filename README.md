@@ -40,3 +40,4 @@ Both workflows call reusable workflows from zaun-registry, pinned to one commit.
 because a cache shared with pull request runs can be poisoned, and building zreg without one
 takes many minutes. The release itself is built and attested by zaun-registry's own release
 workflow. To update zreg, change the commit, `zreg-version` and `zreg-sha256` together.
+
