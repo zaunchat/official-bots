@@ -46,3 +46,7 @@ jobs:
       zreg-version: "0.1.0"
       zreg-sha256: "67f1a7b79dfdb5d3fef0ede90dbee4866d77af139b0b76a616445cd7a34297e3"
       first-build: ${{ inputs.first-build == true }}
+    # The sign job reads ZREG_SIGNING_KEY from the `publish` environment; GitHub hands a called
+    # workflow's job its environment secrets only when the caller inherits secrets. The called
+    # workflow is pinned by commit above, and no other job in it reads a secret.
+    secrets: inherit # zizmor: ignore[secrets-inherit]
