@@ -41,8 +41,8 @@ jobs:
       pages: write # deploy the signed catalog to GitHub Pages
       id-token: write # deploy-pages proves the run's identity with an OIDC token
       actions: write # re-enable this workflow so its weekly schedule stays on
-    uses: zaunchat/zaun-registry/.github/workflows/publish-registry.yml@0000000000000000000000000000000000000000 # zreg-v0.1.0
+    uses: zaunchat/zaun-registry/.github/workflows/publish-registry.yml@c8818a67bba09206e8e28baf26d19f1c48c537e0 # zreg-v0.1.0
     with:
       zreg-version: "0.1.0"
-      zreg-sha256: "0000000000000000000000000000000000000000000000000000000000000000"
+      zreg-sha256: "67f1a7b79dfdb5d3fef0ede90dbee4866d77af139b0b76a616445cd7a34297e3"
       first-build: ${{ inputs.first-build == true }}
