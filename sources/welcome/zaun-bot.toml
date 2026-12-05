@@ -1,0 +1,16 @@
+app_id = "chat.zaun.welcome"
+version = "1.0.0"
+name = "Welcome"
+description = "Greets new members in a channel you pick, with your own message, and optionally by direct message. Set it up with /welcome; members who can manage the community see that command."
+# Posts the welcome in the channel the owner picks.
+permissions = ["VIEW_CHANNEL", "SEND_MESSAGES"]
+# `members` for member.joined.
+events = ["members"]
+
+[capabilities]
+# member.joined events.
+members = true
+# The optional welcome direct message.
+dms = true
+# The welcome settings: channel, message and direct message.
+storage_bytes = 65536

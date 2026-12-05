@@ -1,0 +1,20 @@
+[package]
+name = "dice"
+description = "Official Zaun bot: dice"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+[lib]
+# cdylib for the bot component; rlib so the logic's unit tests run natively.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+zaun-bot.workspace = true
+getrandom.workspace = true
+
+[lints]
+workspace = true

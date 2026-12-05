@@ -1,0 +1,58 @@
+# Builds and tests the official bots' source (sources/): formatting, clippy, the unit tests,
+# and each bot as a WebAssembly component whose imports a Zaun host provides. Uses no secret
+# and has read-only access; pull requests run the code they bring, so nothing here is trusted.
+name: Sources
+
+on:
+  pull_request:
+    paths: ["sources/**", ".github/workflows/sources.yml"]
+  push:
+    branches: [main]
+    paths: ["sources/**", ".github/workflows/sources.yml"]
+
+permissions: {}
+
+concurrency:
+  group: sources-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Build and test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read # check out the code
+    defaults:
+      run:
+        working-directory: sources
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Toolchain (from rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+      - name: Format
+        run: cargo fmt --all --check
+      - name: Clippy
+        run: |
+          cargo clippy --locked --workspace --all-targets -- -D warnings
+          cargo clippy --locked --workspace --target wasm32-wasip2 -- -D warnings
+      - name: Test
+        run: cargo test --locked --workspace
+      - name: Build the components
+        run: cargo build --locked --release --target wasm32-wasip2 --workspace
+      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+        with:
+          tool: wasm-tools@1.263.0
+      - name: Imports a host provides
+        run: |
+          allowed='^(zaun:bot/|wasi:(cli|io|clocks|random|filesystem)/)'
+          for wasm in target/wasm32-wasip2/release/*.wasm; do
+            bad=$(wasm-tools component wit "$wasm" | sed -n 's/^ *import \([^;]*\);.*/\1/p' | grep -Ev "$allowed" || true)
+            if [ -n "$bad" ]; then
+              echo "::error::$wasm imports what a host does not provide: $bad"
+              exit 1
+            fi
+            echo "$wasm: imports ok"
+          done

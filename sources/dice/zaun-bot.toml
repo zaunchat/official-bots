@@ -1,0 +1,8 @@
+app_id = "chat.zaun.dice"
+version = "1.0.0"
+name = "Dice"
+description = "Rolls dice (/roll 2d6+1), flips coins, picks from a list and draws random numbers."
+# Answers only the commands it is given; it reads no messages and stores nothing.
+permissions = ["VIEW_CHANNEL", "SEND_MESSAGES"]
+
+[capabilities]
