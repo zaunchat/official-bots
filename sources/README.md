@@ -10,6 +10,7 @@ official registry:
 | [Dice](dice/) | `chat.zaun.dice` | `/roll 2d6+1`, `/flip`, `/choose`, `/number` |
 | [Reminders](reminders/) | `chat.zaun.reminders` | `/remind 10m text`, `/reminders` to list and cancel |
 | [Counting](counting/) | `chat.zaun.counting` | a counting channel: the next number each, nobody twice in a row; a mistake starts again from 1 |
+| [Moderation](moderation/) | `chat.zaun.moderation` | kept warnings with escalation, timeouts, kicks and bans with reasons, `/purge`, a mod log |
 
 ## Build and test
 

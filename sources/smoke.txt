@@ -56,3 +56,13 @@ host enable chat.zaun.counting
 run counting [{"name":"status","type":1}] => Current count: \*\*41\*\* \(the next number is \*\*42\*\*\)
 run counting-admin [{"name":"reset","type":1}] => The count was \*\*41\*\*; it starts again from 1
 run counting-admin [{"name":"off","type":1}] => is off\. The count \(\*\*0\*\*\) and the best \(\*\*41\*\*\) are kept
+
+# Moderation: the owner's settings (which also tell the bot who the owner is), kept across a
+# restart. (Acting on members needs a second member, which this script doesn't have: the unit
+# tests and `zaun-host dev` cover it.)
+run mod-settings [{"name":"show","type":1}] => \*\*Mod log:\*\* off
+run mod-settings [{"name":"log-channel","type":1,"options":[{"name":"channel","type":7,"value":"{channel}"}]}] => The mod log goes to
+run mod-settings [{"name":"escalation","type":1,"options":[{"name":"warnings","type":4,"value":3},{"name":"timeout","type":3,"value":"2h"}]}] => Every 3 warnings, the member is timed out for 2 hours
+host disable chat.zaun.moderation
+host enable chat.zaun.moderation
+run mod-settings [{"name":"show","type":1}] => every 3 warnings, a timeout of 2 hours

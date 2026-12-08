@@ -1,0 +1,70 @@
+# How the bot is presented.
+# Format: https://github.com/zaunchat/zaun-registry/blob/main/schemas/listing.schema.json
+
+publisher = "zaun"
+summary = "Kept warnings, timeouts, kicks and bans with reasons, /purge, and a mod log. Works alongside the host's AutoMod."
+categories = ["moderation"]
+tags = ["moderation", "warnings", "ban", "timeout", "purge", "mod-log"]
+license = "MIT OR Apache-2.0"
+icon = "icon.png"
+
+[source]
+repo = "https://github.com/zaunchat/official-bots"
+
+[links]
+docs = "https://github.com/zaunchat/official-bots/tree/main/sources/moderation"
+support = "https://github.com/zaunchat/official-bots/issues"
+
+[[commands]]
+name = "warn"
+description = "Warn a member, with a reason that is kept (members who can time out others)."
+
+[[commands]]
+name = "warnings"
+description = "A member's warnings."
+
+[[commands]]
+name = "clearwarns"
+description = "Clear a member's warnings, or one of them."
+
+[[commands]]
+name = "timeout"
+description = "Time a member out for 1 minute to 28 days, with a reason."
+
+[[commands]]
+name = "untimeout"
+description = "Lift a member's timeout."
+
+[[commands]]
+name = "kick"
+description = "Remove a member, with a reason (members who can kick)."
+
+[[commands]]
+name = "ban"
+description = "Ban a member, with a reason, and optionally delete their recent messages (members who can ban)."
+
+[[commands]]
+name = "unban"
+description = "Lift a ban made by a moderator ranked below the bot."
+
+[[commands]]
+name = "purge"
+description = "Delete up to 100 recent messages in this channel, optionally only one member's."
+
+[[commands]]
+name = "mod-settings"
+description = "Owner only: the mod-log channel, escalation, direct-message notices, edit and deletion logging."
+
+[why]
+VIEW_CHANNEL = "To see the channels it moderates and the mod-log channel."
+SEND_MESSAGES = "To write the mod log."
+EMBED_LINKS = "Mod-log entries are embeds."
+READ_MESSAGE_HISTORY = "/purge reads the channel's recent messages to pick the ones to delete."
+MANAGE_MESSAGES = "/purge deletes messages."
+KICK_MEMBERS = "/kick."
+BAN_MEMBERS = "/ban and /unban; it also lets the bot hear about bans made by others, for the mod log."
+TIMEOUT_MEMBERS = "/timeout, /untimeout, and the optional timeout after a number of warnings."
+message_content = "For the mod log only: an edit is logged with its text before and after. The text is taken back from the log when the message is deleted."
+members = "To hear about bans, unbans and timeouts made by others, for the mod log."
+dms = "To tell members why they were warned, timed out, kicked or banned. The owner can turn it off; members who turned off messages from bots are left alone."
+storage_bytes = "Keeps the settings, members' warnings, recent bans (for /unban), and which log entries quote which message."

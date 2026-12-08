@@ -1,0 +1,27 @@
+app_id = "chat.zaun.moderation"
+version = "1.0.0"
+name = "Moderation"
+description = "Kept warnings with optional escalation to a timeout, /timeout, /kick, /ban and /unban with reasons, /purge, and a mod log of the bot's actions, bans, timeouts, edits (with the text before) and deletions. Complements the host's AutoMod."
+# The mod log (embeds); /purge reads and deletes recent messages; the member actions.
+permissions = [
+    "VIEW_CHANNEL",
+    "SEND_MESSAGES",
+    "EMBED_LINKS",
+    "READ_MESSAGE_HISTORY",
+    "MANAGE_MESSAGES",
+    "KICK_MEMBERS",
+    "BAN_MEMBERS",
+    "TIMEOUT_MEMBERS",
+]
+# `messages` for edits and deletions; `members` for bans, unbans and timeouts by others.
+events = ["messages", "members"]
+
+[capabilities]
+# The text before an edit, for the mod log. Without it, edits are not logged.
+message_content = true
+# Ban, unban and timeout events.
+members = true
+# Tells members why they were warned, timed out, kicked or banned (can be turned off).
+dms = true
+# Settings, warnings, recent bans, and which log entries quote which message.
+storage_bytes = 4194304
