@@ -78,3 +78,14 @@ host disable chat.zaun.quran
 host enable chat.zaun.quran
 run quran-daily [{"name":"show","type":1}] => goes to .* at 23:00 UTC
 run quran-daily [{"name":"off","type":1}] => The daily aya is off
+
+# Tickets: the settings, kept across a restart, and the panel. (Opening one needs a second
+# member and their direct messages: the unit tests and `zaun-host dev` cover it.)
+run tickets [{"name":"panel","type":1,"options":[{"name":"channel","type":7,"value":"{channel}"}]}] => Pick the staff channel first
+run tickets [{"name":"staff-channel","type":1,"options":[{"name":"channel","type":7,"value":"{channel}"}]}] => Make sure only your staff can see it
+run tickets [{"name":"categories","type":1,"options":[{"name":"list","type":3,"value":"Support, Report"}]}] => Members pick one of: Support, Report
+host disable chat.zaun.tickets
+host enable chat.zaun.tickets
+run tickets [{"name":"show","type":1}] => Categories:\*\* Support, Report
+run tickets [{"name":"panel","type":1,"options":[{"name":"channel","type":7,"value":"{channel}"}]}] => The panel is posted
+run ticket [{"name":"list","type":1}] => No open tickets
