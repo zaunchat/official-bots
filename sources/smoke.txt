@@ -66,3 +66,15 @@ run mod-settings [{"name":"escalation","type":1,"options":[{"name":"warnings","t
 host disable chat.zaun.moderation
 host enable chat.zaun.moderation
 run mod-settings [{"name":"show","type":1}] => every 3 warnings, a timeout of 2 hours
+
+# Quran: a sura's facts (built in, no request); an aya, search and a random aya (quran.com:
+# the smoke host must be allowed to reach it, `[bots] allow_network`); a bad reference; the
+# daily aya's setting across a restart. /recite needs a member in a voice channel.
+run surah [{"name":"surah","type":3,"value":"kahf"}] => 18\. Al-Kahf
+run ayah [{"name":"reference","type":3,"value":"9:99"}] => I couldn't find that|quran\.com
+run ayah [{"name":"reference","type":3,"value":"1:8"}] => has 7 ayat
+run quran-daily [{"name":"channel","type":1,"options":[{"name":"channel","type":7,"value":"{channel}"},{"name":"hour","type":4,"value":23}]}] => every day at 23:00 UTC
+host disable chat.zaun.quran
+host enable chat.zaun.quran
+run quran-daily [{"name":"show","type":1}] => goes to .* at 23:00 UTC
+run quran-daily [{"name":"off","type":1}] => The daily aya is off
