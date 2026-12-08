@@ -17,7 +17,7 @@ support = "https://github.com/zaunchat/official-bots/issues"
 
 [[commands]]
 name = "tickets"
-description = "Set up tickets: the staff channel, a staff role, the log, the limit, categories, and the Open a ticket panel."
+description = "Set up tickets: staff channel, staff role, log, limit, categories, and the Open a ticket panel."
 
 [[commands]]
 name = "ticket"
