@@ -19,8 +19,8 @@ sources/                   the source code of the Zaun project's own bots
 ```
 
 Most bots' source code lives in their publishers' own repositories: each listing links to it,
-and each release names the commit it was built from. The Zaun project's own bots (Poll,
-Welcome, Dice and Reminders) are the exception: their source is in [`sources/`](sources/),
+and each release names the commit it was built from. The Zaun project's own bots are the
+exception: their source is in [`sources/`](sources/),
 under MIT OR Apache-2.0, and their signed packages are this repository's `<bot>-v<version>`
 releases. Every package is copied into a `<app_id>@<version>` release when it is published.
 

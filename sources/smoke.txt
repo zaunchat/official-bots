@@ -44,3 +44,15 @@ await 40 => late: I was offline when it was due.*while stopped
 host disable chat.zaun.welcome
 host enable chat.zaun.welcome
 run welcome [{"name":"show","type":1}] => Hello \{member\}, welcome aboard
+
+# Counting: off at first; pick this channel; set the count, which survives a restart; reset;
+# off. (Counting itself needs members posting messages, which this script can't do: the unit
+# tests and `zaun-host dev` cover it.)
+run counting [{"name":"status","type":1}] => Counting is off
+run counting-admin [{"name":"set-channel","type":1,"options":[{"name":"channel","type":7,"value":"{channel}"}]}] => Counting happens in
+run counting-admin [{"name":"set-count","type":1,"options":[{"name":"count","type":4,"value":41}]}] => The count is \*\*41\*\* now
+host disable chat.zaun.counting
+host enable chat.zaun.counting
+run counting [{"name":"status","type":1}] => Current count: \*\*41\*\* \(the next number is \*\*42\*\*\)
+run counting-admin [{"name":"reset","type":1}] => The count was \*\*41\*\*; it starts again from 1
+run counting-admin [{"name":"off","type":1}] => is off\. The count \(\*\*0\*\*\) and the best \(\*\*41\*\*\) are kept
