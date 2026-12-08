@@ -1,8 +1,10 @@
 # The official bots' source. Each member is one bot: `zbot build` in its directory builds it
 # into this workspace's target/. The registry data lives outside this directory, in bots/.
+# Every directory here is a bot, so a new bot needs no change to this file.
 [workspace]
 resolver = "3"
-members = ["poll", "welcome", "dice", "reminders"]
+members = ["*"]
+exclude = ["target"]
 
 [workspace.package]
 version = "1.0.0"
@@ -13,8 +15,8 @@ rust-version = "1.95"
 repository = "https://github.com/zaunchat/official-bots"
 
 [workspace.dependencies]
-# The bot SDK, pinned to a commit of zaun-bot's main branch.
-zaun-bot = { git = "https://github.com/zaunchat/zaun-bot", rev = "cc4a1b02c737b2af62040a3ac14b1f82a726ee70" }
+# The bot SDK, pinned to a commit of zaun-bot's main branch: v0.5.0 (zaun:bot@0.5.0).
+zaun-bot = { git = "https://github.com/zaunchat/zaun-bot", rev = "85444d94f673553f37e6d03ac5e27fc35261de4a" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 getrandom = "0.3"

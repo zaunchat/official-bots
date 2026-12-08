@@ -1,0 +1,32 @@
+# How the bot is presented.
+# Format: https://github.com/zaunchat/zaun-registry/blob/main/schemas/listing.schema.json
+
+publisher = "zaun"
+summary = "A counting channel: count up one number at a time; a wrong number or counting twice in a row starts again from 1."
+categories = ["fun", "games", "community"]
+tags = ["counting", "count", "numbers", "games"]
+license = "MIT OR Apache-2.0"
+icon = "icon.png"
+
+[source]
+repo = "https://github.com/zaunchat/official-bots"
+
+[links]
+docs = "https://github.com/zaunchat/official-bots/tree/main/sources/counting"
+support = "https://github.com/zaunchat/official-bots/issues"
+
+[[commands]]
+name = "counting"
+description = "The current count, the next number, the best and who counted last (status)."
+
+[[commands]]
+name = "counting-admin"
+description = "Pick the counting channel, reset the count, set it by hand, or turn counting off (moderators only)."
+
+[why]
+VIEW_CHANNEL = "To see the counting channel."
+SEND_MESSAGES = "To say who broke the streak, at what number, and when the count is reset or moved."
+MANAGE_MESSAGES = "To delete messages in the counting channel that aren't a number. Nothing outside the counting channel is touched."
+ADD_REACTIONS = "To put 🎉 on every 1000th number. It reacts to nothing else."
+message_content = "To read the numbers. It looks only at the counting channel and keeps no message text."
+storage_bytes = "Keeps the count, the best, the milestones, the channel, and who counted last, so they survive restarts."
