@@ -1,0 +1,18 @@
+app_id = "chat.zaun.tickets"
+version = "1.0.0"
+name = "Tickets"
+description = "Support tickets: members open one from a panel, then talk with the staff in a private direct message with the bot, relayed to a staff channel. Claim, add or remove members, close with a transcript in a log channel. Set up with /tickets."
+# The panel and the staff channel's cards and copies (embeds); the transcript file in the log
+# channel; a reaction when a message is passed on.
+permissions = ["VIEW_CHANNEL", "SEND_MESSAGES", "EMBED_LINKS", "ATTACH_FILES", "ADD_REACTIONS"]
+# `messages` for members' direct messages and staff replies (both arrive whole without
+# message_content: a DM, and a reply to the bot), and deletions; `dms` for the DMs.
+events = ["messages", "dms"]
+
+[capabilities]
+# Each ticket is a direct message between the member and the bot.
+dms = true
+# The transcript, uploaded as a text file to the log channel when a ticket closes.
+attachments = true
+# The settings and the open tickets with their conversation; a ticket is deleted when it closes.
+storage_bytes = 8388608

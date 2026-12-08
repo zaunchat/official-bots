@@ -12,6 +12,7 @@ official registry:
 | [Counting](counting/) | `chat.zaun.counting` | a counting channel: the next number each, nobody twice in a row; a mistake starts again from 1 |
 | [Moderation](moderation/) | `chat.zaun.moderation` | kept warnings with escalation, timeouts, kicks and bans with reasons, `/purge`, a mod log |
 | [Quran](quran/) | `chat.zaun.quran` | `/ayah`, `/surah`, `/search`, `/random`, a daily aya, and `/recite` in voice, from quran.com |
+| [Tickets](tickets/) | `chat.zaun.tickets` | support tickets as direct messages with the bot, relayed to a private staff channel |
 
 ## Build and test
 

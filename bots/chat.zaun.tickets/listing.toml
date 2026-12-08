@@ -1,0 +1,34 @@
+# How the bot is presented.
+# Format: https://github.com/zaunchat/zaun-registry/blob/main/schemas/listing.schema.json
+
+publisher = "zaun"
+summary = "Support tickets: members open one from a button and talk with your staff privately, by direct message, relayed to a staff channel."
+categories = ["community", "moderation", "utility"]
+tags = ["tickets", "support", "helpdesk", "modmail", "staff"]
+license = "MIT OR Apache-2.0"
+icon = "icon.png"
+
+[source]
+repo = "https://github.com/zaunchat/official-bots"
+
+[links]
+docs = "https://github.com/zaunchat/official-bots/tree/main/sources/tickets"
+support = "https://github.com/zaunchat/official-bots/issues"
+
+[[commands]]
+name = "tickets"
+description = "Set up tickets: staff channel, staff role, log, limit, categories, and the Open a ticket panel."
+
+[[commands]]
+name = "ticket"
+description = "Close your ticket; staff also claim, add or remove members, answer and list tickets."
+
+[why]
+VIEW_CHANNEL = "To see the staff channel, the log channel and the panel's channel."
+SEND_MESSAGES = "To post the panel, the tickets' cards and the members' messages in the staff channel, and the log."
+EMBED_LINKS = "The panel, the cards and the log entries are embeds."
+ATTACH_FILES = "A closed ticket's transcript is posted in the log channel as a text file."
+ADD_REACTIONS = "A 📨 on a message once it has been passed on to the other side."
+dms = "Each ticket is a direct message between the member and the bot. Members who turned off messages from bots can't open one."
+attachments = "To upload the transcript file when a ticket closes."
+storage_bytes = "Keeps the settings and the open tickets with their conversation. A ticket's data is deleted when it closes."
