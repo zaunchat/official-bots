@@ -1,0 +1,24 @@
+[package]
+name = "quran"
+description = "Official Zaun bot: quran"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+[lib]
+# cdylib for the bot component; rlib so the logic's unit tests run natively.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+zaun-bot.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# Recitations: quran.com's MP3s are decoded and re-encoded to Opus, which voice plays.
+nanomp3 = { version = "0.2.0", default-features = false, features = ["std"] }
+opus-pure = "0.2.6"
+
+[lints]
+workspace = true

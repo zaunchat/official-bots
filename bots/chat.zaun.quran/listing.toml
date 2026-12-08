@@ -1,0 +1,59 @@
+# How the bot is presented.
+# Format: https://github.com/zaunchat/zaun-registry/blob/main/schemas/listing.schema.json
+
+publisher = "zaun"
+summary = "Read the Quran in Arabic with an English translation, search it, get a daily aya, and hear it recited in voice."
+categories = ["community", "utility"]
+tags = ["quran", "islam", "ayah", "surah", "recitation", "arabic"]
+license = "MIT OR Apache-2.0"
+icon = "icon.png"
+
+[source]
+repo = "https://github.com/zaunchat/official-bots"
+
+[links]
+docs = "https://github.com/zaunchat/official-bots/tree/main/sources/quran"
+support = "https://github.com/zaunchat/official-bots/issues"
+
+[[commands]]
+name = "ayah"
+description = "An aya, or up to 10, in Arabic with Pickthall's English: 2:255, 1:1-7 or al-baqarah 255."
+
+[[commands]]
+name = "surah"
+description = "A sura's names, meaning, place of revelation, order and length."
+
+[[commands]]
+name = "search"
+description = "Find ayat by words, in English or Arabic."
+
+[[commands]]
+name = "random"
+description = "A random aya."
+
+[[commands]]
+name = "recite"
+description = "Recite a sura or ayat in your voice channel, by one of twelve reciters."
+
+[[commands]]
+name = "recite-stop"
+description = "Stop reciting."
+
+[[commands]]
+name = "quran-daily"
+description = "Post an aya every day in a channel, at an hour you pick (members who can manage the community)."
+
+[[commands]]
+name = "quran"
+description = "Where the text, the translation and the recitations come from."
+
+[why]
+VIEW_CHANNEL = "To see the channel where its commands are used, and the daily aya's channel."
+SEND_MESSAGES = "To post the daily aya."
+EMBED_LINKS = "Ayat and sura facts are shown as embeds, linked to quran.com."
+CONNECT = "To join your voice channel for /recite."
+SPEAK = "To recite there."
+network = "The text, translation, search and recitations come from quran.com (api.quran.com, and its audio at verses.quran.com and mirrors.quranicaudio.com). quran.com learns the host's address and what is looked up; nothing about members is sent."
+voice = "For /recite: it joins the caller's voice channel and plays the recitation, which it re-encodes for voice as it goes."
+timers = "To post the daily aya on time."
+storage_bytes = "Keeps the daily aya's channel and hour, and the last day it posted."
