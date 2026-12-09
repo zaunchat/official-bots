@@ -1,6 +1,7 @@
 # Publishes the registry: re-hosts new releases, signs catalog.json and deploys it to GitHub
 # Pages. It runs on every push to main, once a week to re-sign the catalog before it
-# expires, and by hand.
+# expires, and by hand. Its last job fails the run when a merged release row is not in the
+# live catalog (.github/scripts/catalog_check.py), so a dropped release is never silent.
 #
 # Setup, once:
 # - Settings > Pages: source "GitHub Actions".
@@ -50,3 +51,21 @@ jobs:
     # workflow's job its environment secrets only when the caller inherits secrets. The called
     # workflow is pinned by commit above, and no other job in it reads a secret.
     secrets: inherit # zizmor: ignore[secrets-inherit]
+
+  # Never silent: Publish leaves out a release row it cannot stage (for example one built for
+  # a world the pinned zreg refuses) with only a warning. This fails the run when any row of
+  # bots/*/releases.toml is not in the live catalog's history files.
+  catalog-check:
+    name: Every merged release is in the catalog
+    needs: publish
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compare releases.toml with the live catalog
+        run: python3 -I .github/scripts/catalog_check.py .
