@@ -1,0 +1,51 @@
+//! A message was edited: the mod log quotes its text before and after (when the owner keeps
+//! "log edits" on). The bot remembers the entry, so it can take the text back out if the
+//! message is deleted later.
+//!
+//! The text before comes only with `message_content`; without it, edits are not logged.
+//! Edits in the mod-log channel and the bot's own are not logged either.
+
+use zaun_bot::prelude::*;
+
+use crate::Moderation;
+use crate::edit_entries::{self, EditEntry};
+use crate::modlog::{self, BLUE, entry};
+use crate::text::quote;
+
+pub fn handle(bot: &Moderation, ctx: &EventContext, before: Option<String>, message: &Message) {
+    if !bot.settings.log_edits
+        || bot.logs_channel(&message.channel_id)
+        || ctx.is_me(&message.author_id)
+    {
+        return;
+    }
+    // The text before is there only when the bot may read the message whole.
+    let Some(before) = before else { return };
+    if before == message.content {
+        return; // a link preview or an embed changed, not the text
+    }
+    let logged = modlog::post(
+        bot,
+        entry(
+            "Message edited",
+            BLUE,
+            &[
+                ("Member", mention::member(&message.author_id)),
+                ("Channel", format!("<#{}>", message.channel_id)),
+                ("Before", format!("\n{}", quote(&before))),
+                ("After", format!("\n{}", quote(&message.content))),
+            ],
+        ),
+    );
+    if let Some((log_channel, log_message)) = logged {
+        edit_entries::keep(
+            &message.message_id,
+            EditEntry {
+                log_channel,
+                log_message,
+                author: message.author_id.clone(),
+                channel: message.channel_id.clone(),
+            },
+        );
+    }
+}

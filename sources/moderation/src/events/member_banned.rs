@@ -1,0 +1,36 @@
+//! Someone else banned a member (in the app, or another bot): the bot remembers the ban for
+//! `/unban`'s suggestions, and the mod log records it. Bans made through the bot were logged
+//! by `/ban` already.
+
+use zaun_bot::prelude::*;
+use zaun_bot::types::MemberBan;
+
+use super::by_line;
+use crate::bans::{self, BanRecord};
+use crate::modlog::{self, RED, entry, reason_line};
+use crate::{Moderation, now};
+
+pub fn handle(bot: &Moderation, ban: &MemberBan) {
+    if ban.by.is_some() && ban.by == bot.me {
+        return; // logged when the bot did it
+    }
+    bans::remember(BanRecord {
+        member: ban.member_id.clone(),
+        name: None,
+        reason: ban.reason.clone(),
+        at: now(),
+        by_me: false,
+    });
+    modlog::post(
+        bot,
+        entry(
+            "Banned",
+            RED,
+            &[
+                ("Member", mention::member(&ban.member_id)),
+                ("By", by_line(ban.by.as_deref())),
+                ("Reason", reason_line(ban.reason.as_deref())),
+            ],
+        ),
+    );
+}
