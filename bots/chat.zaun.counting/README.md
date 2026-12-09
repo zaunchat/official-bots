@@ -1,7 +1,7 @@
 # Counting
 
-A counting channel, like the counting bots on other chat apps. Members count up together, one
-number at a time:
+A counting channel, like the counting bots on other chat apps. Members count up one number at
+a time, together or alone:
 
 ```
 1
@@ -9,14 +9,14 @@ number at a time:
 3
 ```
 
-- Each message is the next number: one more than the last.
-- Nobody counts twice in a row. Wait for someone else.
-- A wrong number, or counting twice in a row, breaks the streak. The bot says who broke it
-  and at what number, and the count starts again from **1**.
-- Anything that isn't just a number is deleted, so the channel stays a column of numbers.
-  `1,000` and Arabic-Indic digits (`٤٢`) count; `12!`, `12 nice` and `twelve` don't.
-- Two people posting the same number at the same moment (within 2 seconds) is not a break:
-  the second copy is deleted.
+- Each message is the next number: one more than the last. You may post several in a row.
+- A wrong number breaks the streak: it is deleted, the bot says who broke it and at what
+  number, and the count starts again from **1**.
+- Only correct numbers stay. Anything that isn't just a number is deleted, and what the bot
+  says in the channel is deleted again after 8 seconds, so the channel stays a column of
+  numbers. `1,000` and Arabic-Indic digits (`٤٢`) count; `12!`, `12 nice` and `twelve` don't.
+- The same number posted twice within 2 seconds (two people at once, or one person sending
+  twice) is not a break: the copy is deleted.
 - Every 1000th number gets a 🎉 and is remembered as a milestone. It is the only reaction the
   bot makes.
 
@@ -39,13 +39,16 @@ one more. Deleting your number doesn't let you count again right away either.
 
 - **View channel** and **send messages**: to see the counting channel and say when a streak
   breaks.
-- **Manage messages**: to delete what isn't a number in the counting channel. The host never
-  lets it delete messages of members ranked above it (the owner, say): those stay.
+- **Manage messages**: to delete wrong numbers and what isn't a number in the counting
+  channel. The host never lets it delete messages of members ranked above it (the owner, say):
+  those stay.
 - **Add reactions**: for the 🎉 on every 1000th number.
 - **Read all messages** (`message_content`): to read the numbers. It looks only at the counting
   channel and keeps no message text, only the count, who counted last and their message's id.
   To keep it out of other channels, deny it **View channel** there.
-- **Storage** (up to 64 KiB): the count, the best, the milestones and the channel.
+- **Timers**: to delete its own notices a few seconds after posting them.
+- **Storage** (up to 64 KiB): the count, the best, the milestones, the channel, and the ids of
+  its notices until they are deleted.
 
 Bots can't pin messages yet, so a milestone is not pinned: a moderator can pin it.
 

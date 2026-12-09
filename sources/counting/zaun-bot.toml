@@ -1,9 +1,9 @@
 app_id = "chat.zaun.counting"
-version = "1.0.0"
+version = "1.1.0"
 name = "Counting"
-description = "A counting channel: members count up one number at a time. A wrong number, or counting twice in a row, starts the count again from 1; anything that is not a number is deleted, and every 1000th number gets a 🎉. Keeps the current count and the best. /counting status for everyone; /counting-admin for moderators."
-# Says in the counting channel when a streak breaks, deletes what is not a number there and
-# reacts 🎉 to every multiple of 1000.
+description = "A counting channel: count up one number at a time, alone or together. A wrong number starts the count again from 1. Only correct numbers stay: wrong numbers and anything that is not a number are deleted, and the bot's own notices go after a few seconds. Every 1000th number gets a 🎉. Keeps the current count and the best. /counting status for everyone; /counting-admin for moderators."
+# Says in the counting channel when a streak breaks (and deletes that notice again), deletes
+# wrong numbers and what is not a number there, and reacts 🎉 to every multiple of 1000.
 permissions = ["VIEW_CHANNEL", "SEND_MESSAGES", "MANAGE_MESSAGES", "ADD_REACTIONS"]
 # message.created, .updated and .deleted: the numbers, and a counted number edited or deleted.
 events = ["messages"]
@@ -11,5 +11,8 @@ events = ["messages"]
 [capabilities]
 # To read the numbers members post. It looks only at the counting channel and keeps no text.
 message_content = true
-# The count, the best, the channel, and who counted last (with their message's id).
+# To delete its own notices a few seconds after posting them.
+timers = true
+# The count, the best, the channel, who counted last (with their message's id), and the ids of
+# its notices until they are deleted.
 storage_bytes = 65536

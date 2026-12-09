@@ -14,6 +14,41 @@ official registry:
 | [Quran](quran/) | `chat.zaun.quran` | `/ayah`, `/surah`, `/search`, `/random`, a daily aya, and `/recite` in voice, from quran.com |
 | [Tickets](tickets/) | `chat.zaun.tickets` | support tickets as direct messages with the bot, relayed to a private staff channel |
 
+## How a bot is laid out
+
+Every bot here has the same shape, so they read as examples as much as code. Start from
+[Counting](counting/src/):
+
+```
+<bot>/
+  zaun-bot.toml        what the bot is and what it asks for (permissions, capabilities)
+  Cargo.toml
+  src/
+    lib.rs             the bot's state and its `impl Bot`: each call is handed to a command
+                       or an event handler, nothing else
+    commands/
+      mod.rs           `all()` lists every command; `run()` picks the one a member used
+      <command>.rs     one slash command: `NAME`, `definition()` and `run()`
+    events/
+      mod.rs           the handlers, and small helpers they share
+      <event>.rs       one kind of event (`message_created`, `member_joined`, `timer`, …):
+                       `handle()`
+    <rules>.rs         the bot's own logic (the game, the poll, the duration parser…), with no
+                       host calls, tested natively
+    store.rs           what the bot keeps in storage, and under which keys
+    text.rs            the bot's longer messages, apart from the logic
+```
+
+- **One idea per file.** A command or event file starts with a comment that says, in plain
+  words, what it does for members. A reader should find "what happens when someone posts in
+  the counting channel" by its file name.
+- **`lib.rs` stays short.** State, `impl Bot`, `export_bot!`. Handlers take `&mut <Bot>` and
+  the context; they do the work.
+- **Logic without host calls** lives in its own module and carries the tests (`cargo test`
+  runs natively; host calls only exist inside a host).
+- Buttons, select menus and modals go in `components/` (one file per kind of component, named
+  by its `custom_id` prefix) when a bot has them; autocomplete goes beside its command.
+
 ## Build and test
 
 ```sh

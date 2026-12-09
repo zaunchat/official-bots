@@ -3,8 +3,8 @@
 
 use serde::{Deserialize, Serialize};
 
-/// How long after a correct number another member's copy of it is forgiven, in ms: two people
-/// who typed the same number at once should not break the streak.
+/// How long after a correct number a copy of it is forgiven, in ms: two people who typed the
+/// same number at once, or one who sent it twice, should not break the streak.
 pub const GRACE_MS: u64 = 2_000;
 /// Every multiple of this is a milestone.
 pub const MILESTONE: u64 = 1_000;
@@ -52,18 +52,6 @@ pub struct Game {
     pub milestones: Vec<Milestone>,
 }
 
-/// Why a streak broke.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Why {
-    /// The number was not the next one.
-    Wrong {
-        /// What they wrote.
-        said: u64,
-    },
-    /// The same member counted twice in a row.
-    Twice,
-}
-
 /// What a message in the counting channel does.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
@@ -76,17 +64,17 @@ pub enum Outcome {
         /// Whether it is a multiple of [`MILESTONE`].
         milestone: bool,
     },
-    /// Another member's copy of the number just counted, within [`GRACE_MS`]: forgiven, and
-    /// deleted as a duplicate.
+    /// A copy of the number just counted, within [`GRACE_MS`]: forgiven, and deleted as a
+    /// duplicate.
     Late,
-    /// The streak broke at `at` (the count before), and starts again from 1.
+    /// A wrong number: the streak broke at `at` (the count before), and starts again from 1.
     Broken {
         /// The count when it broke.
         at: u64,
         /// The next number that was expected.
         expected: u64,
-        /// Why.
-        why: Why,
+        /// What they wrote.
+        said: u64,
     },
 }
 
@@ -98,7 +86,8 @@ impl Game {
     }
 
     /// Plays message `message_id` by `author` at `at` (ms), whose text read as `number`
-    /// (`None`: not a number). Updates the game and says what happened.
+    /// (`None`: not a number). Updates the game and says what happened. Anyone may post the
+    /// next number, including whoever posted the last one: a member can count alone.
     pub fn play(
         &mut self,
         author: &str,
@@ -110,19 +99,11 @@ impl Game {
             return Outcome::NotANumber;
         };
         let expected = self.next();
-        let same_member = self.last_member.as_deref() == Some(author);
-        if said == self.count
-            && self.count > 0
-            && !same_member
-            && at.saturating_sub(self.last_at) <= GRACE_MS
-        {
+        if said == self.count && self.count > 0 && at.saturating_sub(self.last_at) <= GRACE_MS {
             return Outcome::Late;
         }
-        if same_member {
-            return self.fail(expected, Why::Twice);
-        }
         if said != expected {
-            return self.fail(expected, Why::Wrong { said });
+            return self.fail(expected, said);
         }
         self.count = said;
         self.last_member = Some(author.to_owned());
@@ -148,13 +129,13 @@ impl Game {
         }
     }
 
-    fn fail(&mut self, expected: u64, why: Why) -> Outcome {
+    fn fail(&mut self, expected: u64, said: u64) -> Outcome {
         let at = self.count;
         if at > 0 {
             self.breaks += 1;
         }
         self.restart();
-        Outcome::Broken { at, expected, why }
+        Outcome::Broken { at, expected, said }
     }
 
     /// Starts again from 1 (the best stays).
@@ -354,7 +335,7 @@ mod tests {
             Outcome::Broken {
                 at: 2,
                 expected: 3,
-                why: Why::Wrong { said: 4 }
+                said: 4
             }
         );
         assert_eq!(g.count, 0);
@@ -369,18 +350,19 @@ mod tests {
     }
 
     #[test]
-    fn the_same_member_twice_in_a_row_breaks_it_even_with_the_right_number() {
+    fn one_member_can_count_alone() {
         let mut g = game();
-        g.play("a", "m1", Some(1), 0);
-        let out = g.play("a", "m2", Some(2), 10_000);
-        assert_eq!(
-            out,
-            Outcome::Broken {
-                at: 1,
-                expected: 2,
-                why: Why::Twice
-            }
-        );
+        for n in 1..=5 {
+            assert_eq!(
+                g.play("a", &format!("m{n}"), Some(n), n * 10_000),
+                Outcome::Counted {
+                    count: n,
+                    milestone: false
+                }
+            );
+        }
+        assert_eq!(g.count, 5);
+        assert_eq!(g.last_member.as_deref(), Some("a"));
     }
 
     #[test]
@@ -393,24 +375,17 @@ mod tests {
         // Too late: it is a wrong number.
         assert!(matches!(
             g.play("c", "m4", Some(2), 13_000),
-            Outcome::Broken {
-                why: Why::Wrong { said: 2 },
-                ..
-            }
+            Outcome::Broken { said: 2, .. }
         ));
     }
 
     #[test]
-    fn the_same_member_repeating_their_number_is_not_forgiven() {
+    fn a_number_sent_twice_by_its_author_is_forgiven() {
         let mut g = game();
         g.play("a", "m1", Some(1), 0);
-        assert!(matches!(
-            g.play("a", "m2", Some(1), 500),
-            Outcome::Broken {
-                why: Why::Twice,
-                ..
-            }
-        ));
+        assert_eq!(g.play("a", "m2", Some(1), 500), Outcome::Late);
+        assert_eq!(g.count, 1);
+        assert!(g.holds_count("m1"));
     }
 
     #[test]
