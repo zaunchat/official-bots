@@ -87,7 +87,7 @@ jobs:
       # holds no secret but the cache's own.
       - name: Rust cache (R2)
         if: steps.scope.outputs.packages != ''
-        uses: zaunchat/.github/actions/rust-cache-r2@5cd60737c8ffe2e038c0a42618800931f116ba97 # master
+        uses: zaunchat/.github/actions/rust-cache-r2@d5dd50b80fdd0693169a4992f44b0ee3dc92e14b # master
         with:
           account-id: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           access-key-id: ${{ secrets.R2_CACHE_ACCESS_KEY_ID }}
