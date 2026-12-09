@@ -2,3 +2,15 @@
 # verified the signed package. Once a row is merged, only `yanked` may be set on it.
 # Format: https://github.com/zaunchat/zaun-registry/blob/main/schemas/releases.schema.json
 
+
+[[release]]
+version = "1.0.0"
+channel = "stable"
+url = "https://github.com/zaunchat/official-bots/releases/download/quran-v1.0.0/chat.zaun.quran-1.0.0.zbot"
+sha3 = "cf07b9d447f38cdf244bf16550c4ebf226712acba9a0f77f835ec9f657e38805"
+header_hash = "8b1af4fa01aea8be602f506c4cb7c879f789c0d154262ac67c846ce12358e81d"
+size = 1094161
+key = "tvnjYamqi2Tr-91dmYhWcCvUTVbqLfjlFghyAUqDNOQ"
+source_rev = "ebcce68251fd1f1ca9a1b6362704d3db6f0fd967"
+repo_id = 1484110932
+date = "2026-12-09"
