@@ -13,8 +13,17 @@ github_id = 61483023
 [[namespaces]]
 name = "chat.zaun"
 
-# The official publisher key (kept offline). Rows are never removed.
+# Rows are never removed.
+# The official publisher key, kept offline. It signs Dice, Poll, Reminders and Welcome, and any
+# key transition.
 [[keys]]
 id = "DquaRhfIhonUOVXnK1Y2WCuz12m6d9bPe9WbA7va4Gk"
 added = "2026-12-05"
+status = "active"
+
+# The CI publisher key: the zbot-release Environment's ZBOT_SIGNING_KEY, used only by
+# .github/workflows/release.yml on main. It signs every bot first released after it was added.
+[[keys]]
+id = "tvnjYamqi2Tr-91dmYhWcCvUTVbqLfjlFghyAUqDNOQ"
+added = "2026-12-09"
 status = "active"

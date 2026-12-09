@@ -25,17 +25,30 @@ cd poll && zbot build && zbot check     # one bot, as a component
 
 ## Release
 
-A release is built from a commit on `main`, signed with the official publisher key (kept
-offline), and uploaded as the release `<bot>-v<version>` of this repository:
+Releases are automatic. Add a bot here (`sources/<dir>/`, a member of this workspace) and its
+listing (`bots/<app_id>/listing.toml`, with an empty `releases.toml`), or raise the `version`
+in a bot's `zaun-bot.toml`, and push to `main`. [`release.yml`](../.github/workflows/release.yml)
+then, for each bot whose version has no row yet:
+
+1. tests it and builds it with `zbot build` (no secrets in that job);
+2. packs, signs and verifies it with `zbot release`, using the **CI publisher key** (the
+   `zbot-release` Environment's `ZBOT_SIGNING_KEY`, listed in `publishers/zaun.toml` and on
+   `zaun.chat/.well-known/zaun-publisher.txt`), and attests the build;
+3. publishes the package as the GitHub release `<dir>-v<version>` of this repository;
+4. writes the row with `zbot submit`, which checks the whole registry, pushes it to `main` and
+   starts Publish, which puts the release in the signed catalog.
+
+Hosts pin the key of a bot's first install. Dice, Poll, Reminders and Welcome were first
+released with the offline official key, so the workflow refuses to sign their updates with the
+CI key (the run goes red and says so). Release those by hand with the offline key:
 
 ```sh
 zbot build poll
 zbot release poll --key official-bots.key --source-repo zaunchat/official-bots \
   --source-rev "$(git rev-parse HEAD)" --repo-id 1484110932
-gh release create poll-v1.0.0 dist/chat.zaun.poll-1.0.0.zbot --target "$(git rev-parse HEAD)"
+gh release create poll-v1.1.0 dist/chat.zaun.poll-1.1.0.zbot --target "$(git rev-parse HEAD)"
+zbot submit --registry .. --package dist/chat.zaun.poll-1.1.0.zbot --publisher zaun \
+  --url https://github.com/zaunchat/official-bots/releases/download/poll-v1.1.0/chat.zaun.poll-1.1.0.zbot
 ```
-
-Then `zbot submit` writes the release row into `bots/<app_id>/`, and the change goes through a
-pull request like any other.
 
 Licensed under either of [Apache-2.0](LICENSE-APACHE) or [MIT](LICENSE-MIT), at your option.

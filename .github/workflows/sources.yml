@@ -34,7 +34,7 @@ jobs:
         run: rustup show active-toolchain || rustup toolchain install
       # Dependencies only, saved only from main: a pull request restores the cache but never
       # writes one, so the code it brings cannot poison a later run. Nothing built here is
-      # published (releases are built and signed offline; see sources/README.md), and this
+      # published (release.yml builds and signs releases; see sources/README.md), and this
       # job holds no secret.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:

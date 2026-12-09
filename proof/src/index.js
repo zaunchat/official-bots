@@ -3,6 +3,7 @@
 // the publisher that signs with them. Everything else on the host answers 404.
 const PROOF = `# Zaun publisher keys for zaun.chat (the chat.zaun namespace)
 DquaRhfIhonUOVXnK1Y2WCuz12m6d9bPe9WbA7va4Gk
+tvnjYamqi2Tr-91dmYhWcCvUTVbqLfjlFghyAUqDNOQ
 `;
 
 export default {

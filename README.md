@@ -26,12 +26,15 @@ releases. Every package is copied into a `<app_id>@<version>` release when it is
 
 ## How it works
 
-1. A publisher opens a pull request that adds a release row.
-2. The `zaun-registry/validate` check fetches the package, verifies its signature and
-   manifest, and checks who may make the change.
-3. A maintainer reviews and merges it.
-4. The publish workflow re-hosts the package, signs a new `catalog.json` and deploys it to
-   GitHub Pages. It also re-signs the catalog every week so it never expires.
+1. A maintainer pushes a bot's source (`sources/<dir>/`) and listing to `main`, or raises its
+   version. The release workflow builds and signs it with the CI publisher key, publishes the
+   package as a GitHub release and pushes its release row to `main`
+   ([sources/README.md](sources/README.md#release)). A release signed elsewhere comes as a pull
+   request that adds its row; the `zaun-registry/validate` check fetches the package, verifies
+   its signature and manifest, and checks who may make the change.
+2. The publish workflow validates the whole tree again, re-hosts the package, signs a new
+   `catalog.json` and deploys it to GitHub Pages. It also re-signs the catalog every week so
+   it never expires.
 
 A listing here is not a security audit. Read a bot's permissions before you install it.
 
