@@ -479,6 +479,7 @@ jobs:
         run: |
           set -euo pipefail
           dist="$RUNNER_TEMP/dev"
+          failed=0
           while IFS= read -r row <&3; do
             dir="$(jq -r .dir <<< "$row")"
             tag="$(jq -r .tag <<< "$row")"
@@ -507,14 +508,31 @@ jobs:
                 cat "$RUNNER_TEMP/notes/$tag.md"
               fi
             } > "$RUNNER_TEMP/dev-notes.md"
-            gh release create "$tag" "$dist/$file" "$dist/$file.sha256" --target "$SHA" \
-              --prerelease --latest=false --title "$name $version (dev, unsigned)" \
-              --notes-file "$RUNNER_TEMP/dev-notes.md"
-            echo "::notice title=Dev build::$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$tag"
+            # GitHub has refused a create now and then (HTTP 403 on the third of several in a
+            # row), so each gets three tries; a draft a failed try left behind goes first.
+            for attempt in 1 2 3; do
+              if gh release create "$tag" "$dist/$file" "$dist/$file.sha256" --target "$SHA" \
+                  --prerelease --latest=false --title "$name $version (dev, unsigned)" \
+                  --notes-file "$RUNNER_TEMP/dev-notes.md"; then
+                echo "::notice title=Dev build::$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$tag"
+                break
+              fi
+              gh api "repos/$GH_REPO/releases?per_page=100" \
+                | jq -r --arg t "$tag" '.[] | select(.draft and .tag_name == $t) | .id' \
+                | while IFS= read -r id; do gh api --method DELETE "repos/$GH_REPO/releases/$id"; done
+              if [[ "$attempt" == 3 ]]; then
+                echo "::error title=No dev prerelease::Could not create $tag."
+                failed=$((failed + 1))
+              else
+                sleep $((attempt * 20))
+              fi
+            done
           done 3< <(jq -c '.[]' <<< "$DEV")
+          exit $((failed > 0))
 
       # Dev tags never match the protected release tags (<app_id>@<version>), so they go too.
       - name: Keep the newest 5 dev prereleases of each bot
+        if: ${{ !cancelled() }}
         env:
           DEV: ${{ needs.plan.outputs.dev }}
         run: |
@@ -531,7 +549,7 @@ jobs:
           done
 
       - name: Bots without a dev build
-        if: needs.build.outputs.dev-failed != '0'
+        if: ${{ !cancelled() && needs.build.outputs.dev-failed != '0' }}
         env:
           FAILED: ${{ needs.build.outputs.dev-failed }}
         run: |
