@@ -1,6 +1,11 @@
 # Builds and tests the official bots' source (sources/): formatting, clippy, the unit tests,
 # and each bot as a WebAssembly component whose imports a Zaun host provides. Uses no secret
 # and has read-only access; pull requests run the code they bring, so nothing here is trusted.
+#
+# Only the bots a change touches are checked: a file in sources/<dir>/ checks that bot; a
+# workspace file (Cargo.toml, Cargo.lock, rust-toolchain.toml, any other file directly in
+# sources/) or this workflow checks every bot; Markdown, the licences and smoke.txt check none.
+# A push with no base to compare with (a new branch, a force push) and a run by hand check all.
 name: Sources
 
 on:
@@ -9,6 +14,7 @@ on:
   push:
     branches: [main]
     paths: ["sources/**", ".github/workflows/sources.yml"]
+  workflow_dispatch:
 
 permissions: {}
 
@@ -29,31 +35,96 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0 # compare with the push's or the pull request's base
           persist-credentials: false
+      - name: What changed
+        id: scope
+        working-directory: .
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          case "$GITHUB_EVENT_NAME" in
+            # The merge commit's first parent is the base branch as it is now.
+            pull_request) base="$(git rev-parse HEAD^1)" ;;
+            push) base="$BEFORE" ;;
+            *) base="" ;;
+          esac
+          all=false
+          bots=()
+          if [[ -z "$base" || "$base" =~ ^0+$ ]] || ! git cat-file -e "$base^{commit}" 2> /dev/null; then
+            echo "No base to compare with: checking every bot."
+            all=true
+          else
+            while IFS= read -r file; do
+              case "$file" in
+                "" | *.md | sources/LICENSE-* | sources/smoke.txt | sources/.gitignore) ;;
+                .github/workflows/sources.yml) all=true ;;
+                sources/*/*) dir="${file#sources/}"; bots+=("${dir%%/*}") ;;
+                sources/*) all=true ;;
+                *) ;; # outside sources/: nothing here checks it
+              esac
+            done < <(git diff --name-only "$base" HEAD)
+          fi
+          packages=()
+          if [[ "$all" == true ]]; then
+            packages=(--workspace)
+          else
+            for dir in $(printf '%s\n' "${bots[@]}" | sort -u); do
+              # A removed bot has nothing left to check.
+              if [[ -f "sources/$dir/Cargo.toml" ]]; then
+                packages+=(-p "$dir")
+              fi
+            done
+          fi
+          echo "packages=${packages[*]}" >> "$GITHUB_OUTPUT"
+          echo "Checking: ${packages[*]:-nothing (no bot changed)}" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Toolchain (from rust-toolchain.toml)
+        if: steps.scope.outputs.packages != ''
         run: rustup show active-toolchain || rustup toolchain install
-      # Dependencies only, saved only from main: a pull request restores the cache but never
-      # writes one, so the code it brings cannot poison a later run. Nothing built here is
-      # published (release.yml builds and signs releases; see sources/README.md), and this
-      # job holds no secret.
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # sccache on the shared R2 bucket (a no-op without its credentials). Nothing built here is
+      # published (release.yml builds and signs releases; see sources/README.md), and this job
+      # holds no secret but the cache's own.
+      - name: Rust cache (R2)
+        if: steps.scope.outputs.packages != ''
+        uses: zaunchat/.github/actions/rust-cache-r2@5cd60737c8ffe2e038c0a42618800931f116ba97 # master
         with:
-          workspaces: sources
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          account-id: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          access-key-id: ${{ secrets.R2_CACHE_ACCESS_KEY_ID }}
+          secret-access-key: ${{ secrets.R2_CACHE_SECRET_ACCESS_KEY }}
       - name: Format
+        if: steps.scope.outputs.packages != ''
         run: cargo fmt --all --check
       - name: Clippy
+        if: steps.scope.outputs.packages != ''
+        env:
+          PACKAGES: ${{ steps.scope.outputs.packages }}
+        # PACKAGES: --workspace, or -p <bot> for each bot to check.
         run: |
-          cargo clippy --locked --workspace --all-targets -- -D warnings
-          cargo clippy --locked --workspace --target wasm32-wasip2 -- -D warnings
+          read -ra packages <<< "$PACKAGES"
+          cargo clippy --locked "${packages[@]}" --all-targets -- -D warnings
+          cargo clippy --locked "${packages[@]}" --target wasm32-wasip2 -- -D warnings
       - name: Test
-        run: cargo test --locked --workspace
+        if: steps.scope.outputs.packages != ''
+        env:
+          PACKAGES: ${{ steps.scope.outputs.packages }}
+        run: |
+          read -ra packages <<< "$PACKAGES"
+          cargo test --locked "${packages[@]}"
       - name: Build the components
-        run: cargo build --locked --release --target wasm32-wasip2 --workspace
-      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+        if: steps.scope.outputs.packages != ''
+        env:
+          PACKAGES: ${{ steps.scope.outputs.packages }}
+        run: |
+          read -ra packages <<< "$PACKAGES"
+          cargo build --locked --release --target wasm32-wasip2 "${packages[@]}"
+      - if: steps.scope.outputs.packages != ''
+        uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         with:
           tool: wasm-tools@1.263.0
+      # Only what this run built is in target/ (the cache keeps compiler outputs, not target/).
       - name: Imports a host provides
+        if: steps.scope.outputs.packages != ''
         run: |
           allowed='^(zaun:bot/|wasi:(cli|io|clocks|random|filesystem)/)'
           for wasm in target/wasm32-wasip2/release/*.wasm; do

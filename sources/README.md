@@ -86,4 +86,17 @@ zbot submit --registry .. --package dist/chat.zaun.poll-1.1.0.zbot --publisher z
   --url https://github.com/zaunchat/official-bots/releases/download/poll-v1.1.0/chat.zaun.poll-1.1.0.zbot
 ```
 
+Each release gets notes written by Workers AI from the bot's commits since its previous release
+(a plain list of the commits when no model answers), so write commit messages for the people
+who run the bot.
+
+### Dev builds
+
+A push to `main` that changes a bot's build inputs (its directory, or the parts of the
+workspace that reach it) without raising its version gets a **dev build**: the GitHub
+prerelease `<dir>-v<next patch>-dev.<run number>`, holding the component `zbot build` made
+(after the bot's tests passed) and its SHA-256. Dev builds are **unsigned and never in the
+catalog**: no key signs them, nothing submits them, and Publish lists only `releases.toml` rows.
+They are for trying a change before it is released. The newest 5 of each bot are kept.
+
 Licensed under either of [Apache-2.0](LICENSE-APACHE) or [MIT](LICENSE-MIT), at your option.

@@ -1,20 +1,35 @@
 # Releases the official bots on their own: add a bot's source (sources/<dir>/) and its listing
 # (bots/<app_id>/listing.toml), or raise a version in a zaun-bot.toml, and once it reaches main
 # this workflow builds, signs, attests and releases it, adds its releases.toml row to main and
-# starts Publish, which puts it in the signed catalog.
+# starts Publish, which puts it in the signed catalog. A bot whose source changed without a
+# version bump gets an unsigned dev prerelease instead, which never reaches the catalog.
 #
 # Jobs:
 #   plan     no secrets. .github/scripts/release_plan.py on the newest main: each bot whose
 #            version has no row yet. A bot whose last release was signed by another key is
 #            refused (hosts pin the key of the first install; that move is made by hand).
+#            .github/scripts/dev_plan.py: every other bot whose build inputs changed since its
+#            newest release tag (stable or dev) gets a dev build.
 #   build    no secrets, read-only. Tests each bot and builds it with `zbot build`. The bots'
-#            build scripts run here, so this job holds nothing worth stealing.
+#            build scripts run here, so this job holds nothing worth stealing. It uses the
+#            shared R2 compiler cache only when it builds dev builds alone: pull requests can
+#            write to that cache, so a component the release job signs never comes from it.
+#   notes    the Workers AI token only (CLOUDFLARE_AI_TOKEN). Release notes for each release
+#            of this run, from the bot's commits since its previous stable release
+#            (zaunchat/.github's release-notes action; a plain list when no model answers).
 #   release  the Environment `zbot-release` (main only), which holds ZBOT_SIGNING_KEY, the CI
 #            publisher key (publishers/zaun.toml lists it). `zbot release` packs, signs and
 #            verifies; the component and package get a build provenance attestation; the
 #            package becomes the GitHub release <dir>-v<version>; `zbot submit` writes the row
 #            and checks the whole registry; the rows are pushed to main and Publish is started.
 #            A rerun reuses a release that an earlier run already made.
+#   dev      contents: write, no key. Each dev build becomes the prerelease
+#            <dir>-v<next patch>-dev.<run number>: the component and its SHA-256, unsigned, never
+#            submitted (Publish lists only releases.toml rows, re-hosted as <app_id>@<version>).
+#            The newest 5 dev prereleases of each bot stay. A bot whose tests or build fail gets
+#            none, and turns the run red without holding back the others.
+#
+# Run it by hand with dry-run to see the plan, the builds and the notes without releasing.
 #
 # zbot is a released binary from zaunchat/zaun-bot, pinned by SHA-256.
 name: Release
@@ -27,7 +42,13 @@ on:
       - "bots/*/listing.toml"
       - ".github/workflows/release.yml"
       - ".github/scripts/release_plan.py"
+      - ".github/scripts/dev_plan.py"
   workflow_dispatch:
+    inputs:
+      dry-run:
+        description: Plan, build and write the notes; release nothing.
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -58,20 +79,28 @@ jobs:
       bots: ${{ steps.plan.outputs.bots }}
       refused: ${{ steps.plan.outputs.refused }}
       sha: ${{ steps.plan.outputs.sha }}
+      dev: ${{ steps.plan.outputs.dev }}
+      notes: ${{ steps.plan.outputs.notes }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
+          fetch-depth: 0 # the release tags and the history dev_plan.py compares
           persist-credentials: false
       - name: Plan
         id: plan
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
         run: |
           set -euo pipefail
           python3 .github/scripts/release_plan.py . "$CI_KEY" > "$RUNNER_TEMP/plan.json"
-          jq . "$RUNNER_TEMP/plan.json"
+          python3 .github/scripts/dev_plan.py . "$RUNNER_TEMP/plan.json" "$RUN_NUMBER" > "$RUNNER_TEMP/dev.json"
+          jq . "$RUNNER_TEMP/plan.json" "$RUNNER_TEMP/dev.json"
           jq -r '.refused[] | "::error title=Not released::" + .' "$RUNNER_TEMP/plan.json"
           {
             echo "bots=$(jq -c .bots "$RUNNER_TEMP/plan.json")"
+            echo "dev=$(jq -c .dev "$RUNNER_TEMP/dev.json")"
+            echo "notes=$(jq -c .notes "$RUNNER_TEMP/dev.json")"
             echo "sha=$(git rev-parse HEAD)"
           } >> "$GITHUB_OUTPUT"
           {
@@ -80,6 +109,10 @@ jobs:
             jq -r '.refused[] | "- not released: " + .' "$RUNNER_TEMP/plan.json"
             jq -e '(.bots | length) + (.refused | length) == 0' "$RUNNER_TEMP/plan.json" > /dev/null \
               && echo "Nothing to release."
+            echo
+            echo "## Dev builds (unsigned prereleases, never in the catalog)"
+            jq -r '.dev[] | "- " + .app_id + " " + .version + " (changed since " + (if .since == "" then "ever: no release yet" else .since end) + ")"' "$RUNNER_TEMP/dev.json"
+            jq -e '.dev | length == 0' "$RUNNER_TEMP/dev.json" > /dev/null && echo "None: no bot changed since its last release."
           } >> "$GITHUB_STEP_SUMMARY"
           echo "refused=$(jq '.refused | length' "$RUNNER_TEMP/plan.json")" >> "$GITHUB_OUTPUT"
 
@@ -98,11 +131,14 @@ jobs:
   build:
     name: Test and build
     needs: plan
-    if: needs.plan.outputs.bots != '[]'
+    if: needs.plan.outputs.bots != '[]' || needs.plan.outputs.dev != '[]'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       contents: read
+    outputs:
+      dev-built: ${{ steps.dev.outputs.built }}
+      dev-failed: ${{ steps.dev.outputs.failed }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -111,9 +147,17 @@ jobs:
       - name: Toolchain (from rust-toolchain.toml)
         working-directory: sources
         run: rustup show active-toolchain || rustup toolchain install
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # The shared compiler cache (sccache on R2; a no-op without its credentials). Same-repo
+      # pull requests can write to it, so it is left off whenever this run builds a component
+      # the release job signs: stable builds compile from nothing (they are rare), dev builds
+      # (unsigned) use it.
+      - name: Rust cache (R2), for dev builds only
+        if: needs.plan.outputs.bots == '[]'
+        uses: zaunchat/.github/actions/rust-cache-r2@5cd60737c8ffe2e038c0a42618800931f116ba97 # master
         with:
-          workspaces: sources
+          account-id: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          access-key-id: ${{ secrets.R2_CACHE_ACCESS_KEY_ID }}
+          secret-access-key: ${{ secrets.R2_CACHE_SECRET_ACCESS_KEY }}
       - name: Install zbot (pinned by SHA-256)
         run: &install-zbot |
           set -euo pipefail
@@ -126,7 +170,8 @@ jobs:
           tar -xzf "$dir/zbot.tar.gz" -C "$dir" --no-same-owner --no-same-permissions "$name/zbot"
           install -m 0755 "$dir/$name/zbot" "$dir/bin/zbot"
           echo "$dir/bin" >> "$GITHUB_PATH"
-      - name: Test and build each bot
+      - name: Test and build each bot to release
+        if: needs.plan.outputs.bots != '[]'
         env:
           BOTS: ${{ needs.plan.outputs.bots }}
         run: |
@@ -144,17 +189,108 @@ jobs:
             cp "$component" "$RUNNER_TEMP/components/$dir.wasm"
             echo "::endgroup::"
           done
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - if: needs.plan.outputs.bots != '[]'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: components
           path: ${{ runner.temp }}/components/
           retention-days: 7
           if-no-files-found: error
           overwrite: true
+      # A bot that fails here gets no dev build; the dev job turns the run red for it. The
+      # other bots, and the stable releases, go on.
+      - name: Test and build each dev build
+        id: dev
+        if: needs.plan.outputs.dev != '[]'
+        env:
+          DEV: ${{ needs.plan.outputs.dev }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/dev"
+          built=()
+          failed=0
+          for dir in $(jq -r '.[].dir' <<< "$DEV"); do
+            echo "::group::$dir"
+            component=""
+            if (cd sources && cargo test --locked -p "$dir") \
+                && zbot build "sources/$dir" | tee "$RUNNER_TEMP/build.log"; then
+              component="$(sed -n 's/^built //p' "$RUNNER_TEMP/build.log" | tail -n 1)"
+            fi
+            echo "::endgroup::"
+            if [[ -n "$component" && -f "$component" ]]; then
+              cp "$component" "$RUNNER_TEMP/dev/$dir.wasm"
+              built+=("$dir")
+            else
+              echo "::error title=No dev build::$dir did not pass its tests or did not build."
+              failed=$((failed + 1))
+            fi
+          done
+          {
+            echo "built=$(printf '%s\n' "${built[@]}" | jq -R . | jq -sc 'map(select(. != ""))')"
+            echo "failed=$failed"
+          } >> "$GITHUB_OUTPUT"
+      - if: steps.dev.outputs.built != '' && steps.dev.outputs.built != '[]'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dev-components
+          path: ${{ runner.temp }}/dev/
+          retention-days: 7
+          if-no-files-found: error
+          overwrite: true
+
+  # One job per release of this run. The model reads commit text, so this job holds only the
+  # Workers AI token: no signing key, no write access. Notes never fail a release: the action
+  # falls back to a plain list, and the release jobs to a one-line note.
+  notes:
+    name: Notes (${{ matrix.bot.tag }})
+    needs: plan
+    if: needs.plan.outputs.notes != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        bot: ${{ fromJSON(needs.plan.outputs.notes) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          fetch-depth: 0 # the action reads the history since the previous release tag
+          persist-credentials: false
+      - run: mkdir -p "$RUNNER_TEMP/notes"
+      - uses: zaunchat/.github/actions/release-notes@5cd60737c8ffe2e038c0a42618800931f116ba97 # master
+        with:
+          product: ${{ matrix.bot.name }} bot (${{ matrix.bot.app_id }})
+          version: ${{ matrix.bot.version }}
+          tag: ${{ matrix.bot.tag }}
+          previous: ${{ matrix.bot.previous }}
+          channel: ${{ matrix.bot.channel }}
+          paths: |
+            sources/${{ matrix.bot.dir }}
+            bots/${{ matrix.bot.app_id }}/listing.toml
+            bots/${{ matrix.bot.app_id }}/README.md
+          context: |
+            ${{ matrix.bot.name }} is a Zaun bot (WebAssembly component) that community owners install from the official registry. What it does: ${{ matrix.bot.description }}
+          out: ${{ runner.temp }}/notes/${{ matrix.bot.tag }}.md
+          cloudflare-account-id: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          cloudflare-api-token: ${{ secrets.CLOUDFLARE_AI_TOKEN }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: notes-${{ matrix.bot.tag }}
+          path: ${{ runner.temp }}/notes/
+          retention-days: 7
+          if-no-files-found: error
+          overwrite: true
 
   release:
     name: Sign, release and list
-    needs: [plan, build]
+    needs: [plan, build, notes]
+    # Runs without notes (their job failed or was skipped), never without the build.
+    if: >-
+      ${{ !cancelled() && needs.plan.outputs.bots != '[]' && needs.build.result == 'success'
+      && inputs.dry-run != true }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     environment: zbot-release
@@ -172,6 +308,13 @@ jobs:
         with:
           name: components
           path: ${{ runner.temp }}/components
+      - name: Download the notes
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: notes-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/notes
       - name: Install zbot (pinned by SHA-256)
         run: *install-zbot
 
@@ -235,7 +378,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          for row in $(jq -c '.[]' <<< "$BOTS"); do
+          while IFS= read -r row <&3; do
             tag="$(jq -r .tag <<< "$row")"
             if gh release view "$tag" > /dev/null 2>&1; then
               continue
@@ -251,10 +394,16 @@ jobs:
             if [[ "$version" == *-* ]]; then
               prerelease=(--prerelease)
             fi
+            {
+              echo "$app_id $version, built from $SHA and signed by the CI publisher key \`$CI_KEY\` (release.yml)."
+              if [[ -s "$RUNNER_TEMP/notes/$tag.md" ]]; then
+                echo
+                cat "$RUNNER_TEMP/notes/$tag.md"
+              fi
+            } > "$RUNNER_TEMP/release-notes.md"
             gh release create "$tag" "${files[@]}" --target "$SHA" --title "$name $version" \
-              --notes "$app_id $version, built from $SHA and signed by the CI publisher key $CI_KEY (release.yml)." \
-              "${prerelease[@]}"
-          done
+              --notes-file "$RUNNER_TEMP/release-notes.md" "${prerelease[@]}"
+          done 3< <(jq -c '.[]' <<< "$BOTS")
 
       - name: Add the rows (zbot submit) and push them to main
         env:
@@ -292,3 +441,99 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run publish.yml --ref main
+
+  dev:
+    name: Dev prereleases
+    needs: [plan, build, notes]
+    if: >-
+      ${{ !cancelled() && needs.plan.outputs.dev != '[]' && needs.build.result == 'success'
+      && inputs.dry-run != true }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write # create and prune the dev prereleases
+    env:
+      GH_REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - if: needs.build.outputs.dev-built != '[]'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dev-components
+          path: ${{ runner.temp }}/dev
+      - name: Download the notes
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: notes-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/notes
+      # The tag's run number never repeats, so a tag that exists is this run's own, made
+      # before a rerun: it is kept as it is.
+      - name: Publish each dev build as a prerelease
+        env:
+          DEV: ${{ needs.plan.outputs.dev }}
+          BUILT: ${{ needs.build.outputs.dev-built }}
+          SHA: ${{ needs.plan.outputs.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          dist="$RUNNER_TEMP/dev"
+          while IFS= read -r row <&3; do
+            dir="$(jq -r .dir <<< "$row")"
+            tag="$(jq -r .tag <<< "$row")"
+            if ! jq -e --arg d "$dir" 'index($d) != null' <<< "$BUILT" > /dev/null; then
+              continue
+            fi
+            if gh release view "$tag" > /dev/null 2>&1; then
+              echo "$tag exists already."
+              continue
+            fi
+            app_id="$(jq -r .app_id <<< "$row")"
+            version="$(jq -r .version <<< "$row")"
+            name="$(jq -r .name <<< "$row")"
+            file="$app_id-$version.wasm"
+            mv "$dist/$dir.wasm" "$dist/$file"
+            (cd "$dist" && sha256sum "$file" > "$file.sha256")
+            {
+              echo "> [!WARNING]"
+              echo "> **Dev build: unsigned, and not in the catalog.** It is not a release of $name: no"
+              echo "> publisher key signed it, it was never submitted to the registry, and no host offers"
+              echo "> it. It is \`zbot build\`'s component for \`sources/$dir\` at $SHA, built after the"
+              echo "> bot's tests passed ([run]($RUN_URL)). Check a download with \`sha256sum -c $file.sha256\`."
+              echo "> Releases come from raising \`version\` in \`sources/$dir/zaun-bot.toml\`."
+              if [[ -s "$RUNNER_TEMP/notes/$tag.md" ]]; then
+                echo
+                cat "$RUNNER_TEMP/notes/$tag.md"
+              fi
+            } > "$RUNNER_TEMP/dev-notes.md"
+            gh release create "$tag" "$dist/$file" "$dist/$file.sha256" --target "$SHA" \
+              --prerelease --latest=false --title "$name $version (dev, unsigned)" \
+              --notes-file "$RUNNER_TEMP/dev-notes.md"
+            echo "::notice title=Dev build::$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$tag"
+          done 3< <(jq -c '.[]' <<< "$DEV")
+
+      # Dev tags never match the protected release tags (<app_id>@<version>), so they go too.
+      - name: Keep the newest 5 dev prereleases of each bot
+        env:
+          DEV: ${{ needs.plan.outputs.dev }}
+        run: |
+          set -euo pipefail
+          gh release list --limit 1000 --json tagName,createdAt > "$RUNNER_TEMP/releases.json"
+          for dir in $(jq -r '.[].dir' <<< "$DEV"); do
+            jq -r --arg d "$dir" '[.[] | select(.tagName | test("^" + $d + "-v[0-9]+\\.[0-9]+\\.[0-9]+-dev\\.[0-9]+$"))]
+                | sort_by(.createdAt) | reverse | .[5:] | .[].tagName' "$RUNNER_TEMP/releases.json" |
+              while IFS= read -r tag; do
+                echo "Deleting the dev prerelease $tag and its tag."
+                gh release delete "$tag" --cleanup-tag --yes \
+                  || echo "::warning::Could not delete $tag."
+              done
+          done
+
+      - name: Bots without a dev build
+        if: needs.build.outputs.dev-failed != '0'
+        env:
+          FAILED: ${{ needs.build.outputs.dev-failed }}
+        run: |
+          echo "::error::$FAILED bot(s) did not pass their tests or did not build; see the build job."
+          exit 1
