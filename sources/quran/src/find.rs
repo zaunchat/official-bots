@@ -1,5 +1,5 @@
-//! Finding things: a sura by number or name, and an aya reference (`2:255`, `al-baqara 255`,
-//! `البقرة 255`, `1:1-7`).
+//! Finding things: a sura by number or name, an aya reference (`2:255`, `al-baqara 255`,
+//! `البقرة 255`, `1:1-7`), and what `/recite` recites (a whole sura, or ayat).
 
 use crate::api::Chapter;
 
@@ -185,11 +185,36 @@ pub fn reference_up_to(q: &[Chapter], text: &str, max: u16) -> Result<Ref, Strin
     })
 }
 
+/// What `/recite` recites: a reference, or a whole sura when only its name or number is
+/// given.
+///
+/// # Errors
+/// A sentence for the member.
+pub fn recital_range(q: &[Chapter], text: &str) -> Result<Ref, String> {
+    let text = text.trim();
+    let whole = !text.contains(':')
+        && !text.rsplit(' ').next().is_some_and(|w| {
+            w.chars().all(|c| c.is_ascii_digit() || c == '-') && text.contains(' ')
+        });
+    if whole {
+        let found = suras(q, text);
+        let c = found
+            .first()
+            .ok_or_else(|| format!("I don't know the sura \"{text}\""))?;
+        return Ok(Ref {
+            sura: c.id,
+            from: 1,
+            to: c.verses_count,
+        });
+    }
+    reference_up_to(q, text, u16::MAX)
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
     use super::*;
-    use crate::chapters;
+    use crate::suras::chapters;
 
     fn r(sura: u16, from: u16, to: u16) -> Ref {
         Ref { sura, from, to }
@@ -256,5 +281,18 @@ mod tests {
         assert_eq!(fold_name("al baqarah"), "baqara");
         assert_eq!(fold_name("Ash-Shu'araa"), "shuara");
         assert_eq!(fold_name("Asr"), "asr");
+    }
+
+    #[test]
+    fn what_to_recite() {
+        let q = chapters();
+        let range = |s: &str| recital_range(q, s).unwrap();
+        assert_eq!(range("al-kahf"), r(18, 1, 110));
+        assert_eq!(range("18"), r(18, 1, 110));
+        assert_eq!(range("2:255"), r(2, 255, 255));
+        assert_eq!(range("67:1-30"), r(67, 1, 30));
+        assert_eq!(range("al-baqarah 1-20"), r(2, 1, 20));
+        assert_eq!(range("The Cow"), r(2, 1, 286));
+        assert!(recital_range(q, "nothing").is_err());
     }
 }
