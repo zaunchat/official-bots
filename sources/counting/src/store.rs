@@ -18,12 +18,14 @@ pub fn load<T: Default + for<'de> Deserialize<'de>>(key: &str) -> T {
         .unwrap_or_default()
 }
 
-/// Writes `value` under `key`. A failure is logged: the bot keeps working from memory.
-pub fn save<T: Serialize>(key: &str, value: &T) {
+/// Writes `value` under `key`. A failure is logged and returned (the host's error code): the
+/// bot keeps working from memory, but forgets the change when it restarts.
+pub fn save<T: Serialize>(key: &str, value: &T) -> Result<(), String> {
     let result = serde_json::to_vec(value)
         .map_err(|e| e.to_string())
         .and_then(|bytes| storage::set(key, &bytes).map_err(|e| e.code.to_string()));
-    if let Err(e) = result {
+    if let Err(e) = &result {
         log_info!("{key} not saved: {e}");
     }
+    result
 }

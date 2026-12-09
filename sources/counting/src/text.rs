@@ -34,27 +34,21 @@ pub fn status(g: &Game) -> String {
          Current count: **{}** (the next number is **{}**)\n\
          Best: **{}**\n\
          Last counted by: {last}\n\
-         {milestones}\
-         Streaks broken: {}\n\n\
-         One number at a time, one more than the last; you can count alone. A wrong number \
-         starts the count again from 1. Only correct numbers stay in the channel.",
+         {milestones}\n\
+         One number at a time, one more than the last; you can count alone. Only correct \
+         numbers stay in the channel: anything else is deleted, and the count goes on.",
         g.channel_label(),
         g.count,
         g.next(),
         g.best,
-        g.breaks,
     )
 }
 
-/// A wrong number broke the streak at `at` (the number itself is deleted).
-pub fn broken(who: &str, at: u64, expected: u64, said: u64) -> String {
-    let who = mention::member(who);
-    if at == 0 {
-        return format!("{who}, the count starts at **1**, not {said}.");
-    }
+/// A wrong number (deleted): what comes next. The count does not change.
+pub fn wrong(who: &str, expected: u64) -> String {
     format!(
-        "{who} broke the streak at **{at}**: the next number was **{expected}**, not {said}. \
-         Start again from **1**."
+        "{}, the next number is **{expected}**.",
+        mention::member(who)
     )
 }
 
@@ -77,12 +71,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn break_messages_name_the_number() {
-        let wrong = broken("A", 24, 25, 27);
-        assert!(wrong.contains("broke the streak at **24**"));
-        assert!(wrong.contains("was **25**, not 27"));
-        assert!(wrong.ends_with("Start again from **1**."));
-        assert!(broken("A", 0, 1, 9).contains("starts at **1**, not 9"));
+    fn a_wrong_number_hears_what_comes_next() {
+        assert_eq!(wrong("A", 25), "<@A>, the next number is **25**.");
     }
 
     #[test]
@@ -97,6 +87,7 @@ mod tests {
         assert!(s.contains("the next number is **2**"));
         assert!(s.contains("Last counted by: <@a>"));
         assert!(s.contains("you can count alone"));
+        assert!(s.contains("the count goes on"));
         assert!(!s.contains("Milestones"));
         g.set_count(999);
         g.play("b", "m2", Some(1000), 1);

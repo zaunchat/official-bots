@@ -3,8 +3,8 @@
 
 use serde::{Deserialize, Serialize};
 
-/// How long after a correct number a copy of it is forgiven, in ms: two people who typed the
-/// same number at once, or one who sent it twice, should not break the streak.
+/// How long after a correct number a copy of it is deleted without a notice, in ms: two people
+/// who typed the same number at once, or one who sent it twice, are not told off.
 pub const GRACE_MS: u64 = 2_000;
 /// Every multiple of this is a milestone.
 pub const MILESTONE: u64 = 1_000;
@@ -44,9 +44,6 @@ pub struct Game {
     /// When that message was posted (ms).
     #[serde(default)]
     pub last_at: u64,
-    /// How many times the streak was broken.
-    #[serde(default)]
-    pub breaks: u64,
     /// The latest milestones, oldest first (at most [`MILESTONES_KEPT`]).
     #[serde(default)]
     pub milestones: Vec<Milestone>,
@@ -67,11 +64,9 @@ pub enum Outcome {
     /// A copy of the number just counted, within [`GRACE_MS`]: forgiven, and deleted as a
     /// duplicate.
     Late,
-    /// A wrong number: the streak broke at `at` (the count before), and starts again from 1.
-    Broken {
-        /// The count when it broke.
-        at: u64,
-        /// The next number that was expected.
+    /// A wrong number: deleted; the count does not change.
+    Wrong {
+        /// The number that comes next.
         expected: u64,
         /// What they wrote.
         said: u64,
@@ -87,7 +82,8 @@ impl Game {
 
     /// Plays message `message_id` by `author` at `at` (ms), whose text read as `number`
     /// (`None`: not a number). Updates the game and says what happened. Anyone may post the
-    /// next number, including whoever posted the last one: a member can count alone.
+    /// next number, including whoever posted the last one: a member can count alone. Nothing a
+    /// member posts resets the count; only a moderator does (`restart`, `set_count`).
     pub fn play(
         &mut self,
         author: &str,
@@ -103,7 +99,7 @@ impl Game {
             return Outcome::Late;
         }
         if said != expected {
-            return self.fail(expected, said);
+            return Outcome::Wrong { expected, said };
         }
         self.count = said;
         self.last_member = Some(author.to_owned());
@@ -127,15 +123,6 @@ impl Game {
             count: said,
             milestone,
         }
-    }
-
-    fn fail(&mut self, expected: u64, said: u64) -> Outcome {
-        let at = self.count;
-        if at > 0 {
-            self.breaks += 1;
-        }
-        self.restart();
-        Outcome::Broken { at, expected, said }
     }
 
     /// Starts again from 1 (the best stays).
@@ -325,27 +312,23 @@ mod tests {
     }
 
     #[test]
-    fn a_wrong_number_breaks_the_streak() {
+    fn a_wrong_number_changes_nothing() {
         let mut g = game();
         g.play("a", "m1", Some(1), 0);
         g.play("b", "m2", Some(2), 10_000);
-        let out = g.play("a", "m3", Some(4), 20_000);
+        let before = g.clone();
         assert_eq!(
-            out,
-            Outcome::Broken {
-                at: 2,
+            g.play("c", "m3", Some(345_345), 20_000),
+            Outcome::Wrong {
                 expected: 3,
-                said: 4
+                said: 345_345
             }
         );
-        assert_eq!(g.count, 0);
-        assert_eq!(g.best, 2);
-        assert_eq!(g.breaks, 1);
-        assert_eq!(g.last_member, None);
-        // And it starts again from 1, whoever broke it.
+        assert_eq!(g, before);
+        // The count goes on from where it was.
         assert!(matches!(
-            g.play("a", "m4", Some(1), 30_000),
-            Outcome::Counted { count: 1, .. }
+            g.play("a", "m4", Some(3), 30_000),
+            Outcome::Counted { count: 3, .. }
         ));
     }
 
@@ -375,8 +358,9 @@ mod tests {
         // Too late: it is a wrong number.
         assert!(matches!(
             g.play("c", "m4", Some(2), 13_000),
-            Outcome::Broken { said: 2, .. }
+            Outcome::Wrong { said: 2, .. }
         ));
+        assert_eq!(g.count, 2);
     }
 
     #[test]
@@ -400,18 +384,16 @@ mod tests {
     }
 
     #[test]
-    fn a_wrong_first_number_is_not_counted_as_a_break() {
+    fn the_count_starts_at_one() {
         let mut g = game();
-        let out = g.play("a", "m1", Some(5), 0);
-        assert!(matches!(
-            out,
-            Outcome::Broken {
-                at: 0,
+        assert_eq!(
+            g.play("a", "m1", Some(5), 0),
+            Outcome::Wrong {
                 expected: 1,
-                ..
+                said: 5
             }
-        ));
-        assert_eq!(g.breaks, 0);
+        );
+        assert_eq!(g.count, 0);
     }
 
     #[test]
@@ -442,6 +424,11 @@ mod tests {
         )
         .unwrap();
         assert_eq!(minimal.count, 3);
-        assert_eq!(minimal.breaks, 0);
+        // 1.1.0 and older kept how often the streak broke; it is read and dropped.
+        let older: Game = serde_json::from_str(
+            r#"{"channel":"C","count":7,"best":9,"last_member":"a","last_message":"m","breaks":4}"#,
+        )
+        .unwrap();
+        assert_eq!(older.count, 7);
     }
 }

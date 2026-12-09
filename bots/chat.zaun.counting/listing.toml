@@ -2,7 +2,7 @@
 # Format: https://github.com/zaunchat/zaun-registry/blob/main/schemas/listing.schema.json
 
 publisher = "zaun"
-summary = "A counting channel: count up one number at a time, alone or together; a wrong number starts again from 1, and only correct numbers stay."
+summary = "A counting channel: count up one number at a time, alone or together. Only correct numbers stay, and nothing but a moderator resets the count."
 categories = ["fun", "games", "community"]
 tags = ["counting", "count", "numbers", "games"]
 license = "MIT OR Apache-2.0"
@@ -25,7 +25,7 @@ description = "Pick the counting channel, reset the count, set it by hand, or tu
 
 [why]
 VIEW_CHANNEL = "To see the counting channel."
-SEND_MESSAGES = "To say who broke the streak, at what number, and when the count is reset or moved."
+SEND_MESSAGES = "To say what comes next after a wrong number, and when the count is reset or moved."
 MANAGE_MESSAGES = "To delete wrong numbers and messages that aren't a number in the counting channel. Nothing outside the counting channel is touched."
 ADD_REACTIONS = "To put 🎉 on every 1000th number. It reacts to nothing else."
 message_content = "To read the numbers. It looks only at the counting channel and keeps no message text."

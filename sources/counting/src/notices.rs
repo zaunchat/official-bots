@@ -1,4 +1,4 @@
-//! The bot's notices in the counting channel ("… broke the streak at 24"), each deleted again
+//! The bot's notices in the counting channel ("…, the next number is 25"), each deleted again
 //! [`NOTICE_MS`] after it is posted, so the channel stays a column of numbers.
 //!
 //! One timer at a time: it fires when the oldest notice is due, deletes every notice that is
@@ -68,7 +68,7 @@ impl Notices {
                 let _ = messages::delete(&old.channel, &old.message);
             }
         }
-        store::save(store::NOTICES, &self.waiting);
+        let _ = store::save(store::NOTICES, &self.waiting);
         self.arm();
         Ok(())
     }
@@ -87,7 +87,7 @@ impl Notices {
             }
         }
         if !due.is_empty() {
-            store::save(store::NOTICES, &self.waiting);
+            let _ = store::save(store::NOTICES, &self.waiting);
         }
         self.arm();
     }

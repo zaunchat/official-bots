@@ -21,7 +21,7 @@ pub fn count_message_gone(bot: &mut Counting, verb: &str) {
     let notice = text::count_message_gone(&bot.game, verb);
     // Said once per message: a later edit of the same message changes nothing.
     bot.game.last_message = None;
-    bot.save();
+    let _ = bot.save();
     if let Err(e) = bot.notices.post(&channel, notice) {
         log_info!("no notice in the counting channel: {}", e.code);
     }

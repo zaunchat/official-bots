@@ -60,8 +60,16 @@ pub fn run(bot: &mut Counting, ctx: &Context, command: &CommandData) {
             return;
         }
     };
-    bot.save();
-    let _ = ctx.reply_ephemeral(done.answer);
+    let answer = match bot.save() {
+        Ok(()) => done.answer,
+        // Without storage (not granted, or full) the change holds only until a restart.
+        Err(code) => format!(
+            "{}\n\nI couldn't save this ({code}), so I'll forget it when I restart. The \
+             community's owner can check my storage under Community settings → Bots.",
+            done.answer
+        ),
+    };
+    let _ = ctx.reply_ephemeral(answer);
     let (Some(text), Some(channel)) = (done.notice, bot.game.channel.clone()) else {
         return;
     };

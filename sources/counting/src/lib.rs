@@ -1,7 +1,7 @@
 //! Counting: members count up one number at a time in a channel moderators pick, alone or
-//! together. A wrong number breaks the streak and the count starts again from 1. Only correct
-//! numbers stay in the channel: wrong numbers, duplicates and anything that isn't a number are
-//! deleted, and what the bot says there is deleted again after a few seconds.
+//! together. Only correct numbers stay in the channel: wrong numbers, duplicates and anything
+//! that isn't a number are deleted, and the count goes on; what the bot says there is deleted
+//! again after a few seconds. Only a moderator resets the count.
 //!
 //! How the code is laid out (every official bot follows it):
 //!
@@ -40,9 +40,9 @@ pub(crate) struct Counting {
 }
 
 impl Counting {
-    /// Saves the game; called after every change to it.
-    pub fn save(&self) {
-        store::save(store::GAME, &self.game);
+    /// Saves the game; called after every change to it. An error is the host's code.
+    pub fn save(&self) -> Result<(), String> {
+        store::save(store::GAME, &self.game)
     }
 }
 

@@ -10,10 +10,10 @@ a time, together or alone:
 ```
 
 - Each message is the next number: one more than the last. You may post several in a row.
-- A wrong number breaks the streak: it is deleted, the bot says who broke it and at what
-  number, and the count starts again from **1**.
-- Only correct numbers stay. Anything that isn't just a number is deleted, and what the bot
-  says in the channel is deleted again after 8 seconds, so the channel stays a column of
+- Only correct numbers stay. A wrong number is deleted and the count goes on: the bot says
+  what comes next, and that notice is deleted again after 8 seconds. Nobody can break the
+  count by posting nonsense; only a moderator resets it.
+- Anything that isn't just a number is deleted too, so the channel stays a column of
   numbers. `1,000` and Arabic-Indic digits (`٤٢`) count; `12!`, `12 nice` and `twelve` don't.
 - The same number posted twice within 2 seconds (two people at once, or one person sending
   twice) is not a break: the copy is deleted.
@@ -37,8 +37,8 @@ one more. Deleting your number doesn't let you count again right away either.
 
 ## What it needs
 
-- **View channel** and **send messages**: to see the counting channel and say when a streak
-  breaks.
+- **View channel** and **send messages**: to see the counting channel and say what comes next
+  after a wrong number.
 - **Manage messages**: to delete wrong numbers and what isn't a number in the counting
   channel. The host never lets it delete messages of members ranked above it (the owner, say):
   those stay.

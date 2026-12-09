@@ -2,7 +2,7 @@
 //!
 //! - the right number counts (🎉 on every multiple of 1000);
 //! - a copy of the number just counted, within two seconds, is deleted and forgiven;
-//! - a wrong number is deleted, the streak starts again from 1, and a notice says why;
+//! - a wrong number is deleted and a short notice says what comes next; the count goes on;
 //! - anything that isn't a number is deleted.
 
 use zaun_bot::prelude::*;
@@ -40,17 +40,16 @@ pub fn handle(bot: &mut Counting, ctx: &EventContext, message: &Message) {
     match outcome {
         Outcome::NotANumber | Outcome::Late => remove(message),
         Outcome::Counted { milestone, .. } => {
-            bot.save();
+            let _ = bot.save();
             if milestone && let Err(e) = message.react(MILESTONE_EMOJI) {
                 log_info!("no milestone reaction: {}", e.code);
             }
         }
-        Outcome::Broken { at, expected, said } => {
-            bot.save();
+        Outcome::Wrong { expected, .. } => {
             remove(message);
-            let notice = text::broken(&message.author_id, at, expected, said);
+            let notice = text::wrong(&message.author_id, expected);
             if let Err(e) = bot.notices.post(&message.channel_id, notice) {
-                log_info!("no streak notice: {}", e.code);
+                log_info!("no notice for a wrong number: {}", e.code);
             }
         }
     }
