@@ -2,7 +2,7 @@
 # Format: https://github.com/zaunchat/zaun-registry/blob/main/schemas/listing.schema.json
 
 publisher = "zaun"
-summary = "A counting channel: count up one number at a time, alone or together. Only correct numbers stay, and nothing but a moderator resets the count."
+summary = "A counting channel: count up one number at a time, alone or together. Only correct numbers stay; only a moderator resets the count."
 categories = ["fun", "games", "community"]
 tags = ["counting", "count", "numbers", "games"]
 license = "MIT OR Apache-2.0"
