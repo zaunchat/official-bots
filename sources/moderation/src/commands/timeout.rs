@@ -2,18 +2,20 @@
 //! read but not talk. They are told by direct message, and the mod log records it.
 
 use zaun_bot::community;
+use zaun_bot::framework::HandlerResult;
 use zaun_bot::prelude::*;
+use zaun_bot::time::now_ms;
 
-use super::{TIMEOUT_MEMBERS, member_option, reason, reason_option};
+use super::{member_option, reason, reason_option};
 use crate::modlog::{self, ORANGE, entry, reason_line};
 use crate::text::refused;
-use crate::{Moderation, duration, members, now};
+use crate::{Moderation, duration, members};
 
 pub const NAME: &str = "timeout";
 
-pub fn definition() -> ApplicationCommand {
+pub fn definition() -> SlashCommand {
     SlashCommand::new(NAME, "Time a member out: they can read but not talk")
-        .default_member_permissions(TIMEOUT_MEMBERS)
+        .needs(Permissions::TIMEOUT_MEMBERS)
         .option(member_option("Who to time out"))
         .option(
             CommandOptionBuilder::string("duration", "How long, like 10m, 2h or 1d (28d at most)")
@@ -21,29 +23,17 @@ pub fn definition() -> ApplicationCommand {
                 .length(1, 40),
         )
         .option(reason_option("Why"))
-        .build()
 }
 
-pub fn run(bot: &mut Moderation, ctx: &Context, command: &CommandData) {
-    let Some(target) = members::target(bot, ctx, command) else {
-        return;
-    };
-    let Some(reason) = reason(ctx, command) else {
-        return;
-    };
-    let secs = match duration::parse(command.str("duration").unwrap_or_default()) {
-        Ok(s) => s,
-        Err(why) => {
-            let _ = ctx.reply_ephemeral(format!("How long? {why}."));
-            return;
-        }
-    };
-    let until = now() + secs * 1000;
-    if let Err(e) = community::timeout(&target.member_id, Some(until), reason.as_deref()) {
-        let _ = ctx.reply_ephemeral(refused("time them out", &e, "Timeout members"));
-        return;
-    }
-    bot.timed_out.insert(target.member_id.clone(), now());
+pub fn run(bot: &mut Moderation, ctx: &Context, command: &CommandData) -> HandlerResult {
+    let target = members::target(bot, ctx, command)?;
+    let reason = reason(command)?;
+    let secs = duration::parse(command.str("duration").unwrap_or_default())
+        .map_err(|why| format!("How long? {why}."))?;
+    let until = now_ms() + secs * 1000;
+    community::timeout(&target.member_id, Some(until), reason.as_deref())
+        .map_err(|e| refused("time them out", &e, "Timeout members"))?;
+    bot.timed_out.insert(target.member_id.clone(), now_ms());
     let words = duration::say(secs);
     let because = reason
         .as_deref()
@@ -67,4 +57,5 @@ pub fn run(bot: &mut Moderation, ctx: &Context, command: &CommandData) {
         ),
     );
     let _ = ctx.reply_ephemeral(format!("Timed out {} for {words}.", target.display_name));
+    Ok(())
 }

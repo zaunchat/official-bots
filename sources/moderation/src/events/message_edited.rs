@@ -31,7 +31,7 @@ pub fn handle(bot: &Moderation, ctx: &EventContext, before: Option<String>, mess
             BLUE,
             &[
                 ("Member", mention::member(&message.author_id)),
-                ("Channel", format!("<#{}>", message.channel_id)),
+                ("Channel", mention::channel(&message.channel_id)),
                 ("Before", format!("\n{}", quote(&before))),
                 ("After", format!("\n{}", quote(&message.content))),
             ],

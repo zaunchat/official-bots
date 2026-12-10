@@ -1,10 +1,11 @@
 //! Who may act on whom through the bot. The host checks the bot's own rank, not the rank of
 //! the moderator who used the command, so the bot checks the moderator's itself, the way the
 //! host would (permissions §4.1, H1 and H2): nobody acts on the owner or on themselves, and a
-//! moderator acts only on members whose highest role is strictly below theirs. The owner is
-//! above everyone.
+//! moderator acts only on members whose highest role is strictly below theirs (the SDK's
+//! `permissions::outranks`). The owner is above everyone.
 
-use std::collections::HashMap;
+use zaun_bot::permissions::outranks;
+use zaun_bot::types::Role;
 
 /// Why a moderator may not act on a member.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -37,18 +38,9 @@ impl Refusal {
     }
 }
 
-/// A member's top position: the highest position among their roles, 0 with none.
-#[must_use]
-pub fn top(role_ids: &[String], positions: &HashMap<String, u32>) -> u32 {
-    role_ids
-        .iter()
-        .filter_map(|r| positions.get(r).copied())
-        .max()
-        .unwrap_or(0)
-}
-
 /// Checks that `actor` (with roles `actor_roles`) may act on `target` (with roles
-/// `target_roles`). `owner` is the owner's id, when the bot knows it; `me` is the bot's.
+/// `target_roles`), among the community's `roles`. `owner` is the owner's id, when the bot
+/// knows it; `me` is the bot's.
 ///
 /// # Errors
 /// Why not.
@@ -57,7 +49,7 @@ pub fn check(
     target: (&str, &[String]),
     owner: Option<&str>,
     me: Option<&str>,
-    positions: &HashMap<String, u32>,
+    roles: &[Role],
 ) -> Result<(), Refusal> {
     let (actor_id, actor_roles) = actor;
     let (target_id, target_roles) = target;
@@ -73,7 +65,7 @@ pub fn check(
     if owner == Some(actor_id) {
         return Ok(());
     }
-    if top(target_roles, positions) < top(actor_roles, positions) {
+    if outranks(actor_roles, target_roles, roles) {
         Ok(())
     } else {
         Err(Refusal::Rank)
@@ -83,15 +75,23 @@ pub fn check(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use zaun_bot::permissions::top_position;
 
     fn roles(ids: &[&str]) -> Vec<String> {
         ids.iter().map(|s| (*s).to_owned()).collect()
     }
 
-    fn positions() -> HashMap<String, u32> {
+    fn positions() -> Vec<Role> {
         [("admin", 10), ("mod", 5), ("helper", 2)]
             .into_iter()
-            .map(|(k, v)| (k.to_owned(), v))
+            .map(|(id, position)| Role {
+                role_id: id.to_owned(),
+                name: id.to_owned(),
+                color: None,
+                position,
+                permissions: 0,
+                managed_by: None,
+            })
             .collect()
     }
 
@@ -147,7 +147,7 @@ mod tests {
     #[test]
     fn unknown_roles_count_as_none() {
         let p = positions();
-        assert_eq!(top(&roles(&["gone", "helper"]), &p), 2);
-        assert_eq!(top(&roles(&["gone"]), &p), 0);
+        assert_eq!(top_position(&roles(&["gone", "helper"]), &p), 2);
+        assert_eq!(top_position(&roles(&["gone"]), &p), 0);
     }
 }

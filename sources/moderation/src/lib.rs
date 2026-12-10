@@ -11,9 +11,10 @@
 //!
 //! How the code is laid out (every official bot follows it):
 //!
-//! - `lib.rs` (this file): the bot's state and the [`Bot`] impl, which only hands each call to
-//!   a command or an event handler.
-//! - `commands/`: one file per slash command, holding its definition and what it does.
+//! - `lib.rs` (this file): the bot's state, the [`Bot`] impl, which only hands each event to
+//!   its handler, and the [`Framework`] impl, whose router sends each command to its own.
+//! - `commands/`: one file per slash command, holding its definition and what it does;
+//!   `commands/mod.rs` builds the router.
 //! - `events/`: one file per kind of event the bot reacts to.
 //! - `members.rs`: the member a command acts on: who was picked, whether the moderator may act
 //!   on them, and telling them by direct message.
@@ -21,9 +22,9 @@
 //! - `edit_entries.rs`: taking a deleted message's text back out of the mod log.
 //! - `bans.rs`: the bans the bot remembers, for `/unban`'s suggestions.
 //! - `duration.rs`, `rank.rs`, `settings.rs`: the rules, with no host calls, so they are tested
-//!   natively.
+//!   natively (over the SDK's duration parser and role positions).
 //! - `store.rs`: what the bot keeps in storage, and under which keys.
-//! - `text.rs`: the bot's longer messages, and how it cuts and quotes text.
+//! - `text.rs`: the bot's longer messages, and how it quotes text.
 
 mod bans;
 mod commands;
@@ -38,8 +39,8 @@ mod store;
 mod text;
 
 use std::collections::{HashMap, VecDeque};
-use std::time::{SystemTime, UNIX_EPOCH};
 
+use zaun_bot::framework::{App, Framework, Router};
 use zaun_bot::prelude::*;
 use zaun_bot::types::{MemberBan, MemberTimeout, MemberUnban};
 
@@ -68,13 +69,6 @@ impl Moderation {
     }
 }
 
-/// The time now, in ms since 1970.
-pub(crate) fn now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
-}
-
 impl Bot for Moderation {
     fn on_start(&mut self, _: &Config) {
         self.settings = store::load(store::SETTINGS).unwrap_or_default();
@@ -82,18 +76,6 @@ impl Bot for Moderation {
 
     fn on_ready(&mut self, _: EventContext, me: Ready) {
         self.me = Some(me.member_id);
-    }
-
-    fn commands(&mut self, _: &Config) -> Vec<ApplicationCommand> {
-        commands::all()
-    }
-
-    fn on_command(&mut self, ctx: Context, command: CommandData) {
-        commands::run(self, &ctx, &command);
-    }
-
-    fn on_autocomplete(&mut self, _: Context, command: CommandData) -> Vec<Choice> {
-        commands::autocomplete(&command)
     }
 
     fn on_message_create(&mut self, _: EventContext, message: Message, is_dm: bool) {
@@ -135,4 +117,10 @@ impl Bot for Moderation {
     }
 }
 
-export_bot!(Moderation);
+impl Framework for Moderation {
+    fn router() -> Router<Self> {
+        commands::router()
+    }
+}
+
+export_bot!(App<Moderation>);

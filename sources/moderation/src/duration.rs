@@ -1,4 +1,10 @@
 //! Durations as moderators type them (`10m`, `1h 30m`, `2 days`) and how to say them back.
+//! The SDK's parser and words do the work; the bot keeps its own sentences, its bounds, and
+//! says lengths to the minute.
+
+use std::time::Duration;
+
+use zaun_bot::duration::{self, DurationError};
 
 /// The shortest timeout: one minute.
 pub const MIN_SECS: u64 = 60;
@@ -11,57 +17,12 @@ pub const MAX_SECS: u64 = 28 * 86_400;
 /// # Errors
 /// A sentence for the moderator.
 pub fn parse(text: &str) -> Result<u64, String> {
-    let s = text.trim().to_lowercase();
-    if s.is_empty() {
-        return Err("say how long, like 10m, 2h or 1d".to_owned());
-    }
-    let mut total: u64 = 0;
-    let mut chars = s.chars().peekable();
-    while chars.peek().is_some() {
-        while chars.peek().is_some_and(|c| c.is_whitespace() || *c == ',') {
-            chars.next();
-        }
-        if chars.peek().is_none() {
-            break;
-        }
-        let mut digits = String::new();
-        while chars.peek().is_some_and(char::is_ascii_digit) {
-            digits.extend(chars.next());
-        }
-        if digits.is_empty() {
-            return Err(format!(
-                "\"{}\" doesn't start with a number; try 10m or 2h",
-                text.trim()
-            ));
-        }
-        while chars.peek().is_some_and(|c| c.is_whitespace()) {
-            chars.next();
-        }
-        let mut unit = String::new();
-        while chars.peek().is_some_and(|c| c.is_alphabetic()) {
-            unit.extend(chars.next());
-        }
-        let n: u64 = digits
-            .parse()
-            .map_err(|_| "that number is too large".to_owned())?;
-        let per = match unit.as_str() {
-            "s" | "sec" | "secs" | "second" | "seconds" => 1,
-            "m" | "min" | "mins" | "minute" | "minutes" => 60,
-            "h" | "hr" | "hrs" | "hour" | "hours" => 3600,
-            "d" | "day" | "days" => 86_400,
-            "w" | "wk" | "wks" | "week" | "weeks" => 604_800,
-            "" => return Err(format!("{n} what? Add a unit, like {n}m or {n}h")),
-            other => {
-                return Err(format!(
-                    "\"{other}\" is not a unit I know; use s, m, h, d or w"
-                ));
-            }
-        };
-        total = n
-            .checked_mul(per)
-            .and_then(|v| total.checked_add(v))
-            .ok_or_else(|| "that is too long".to_owned())?;
-    }
+    let total = match duration::parse(text) {
+        Ok(d) => d.as_secs(),
+        // Only separators: nothing, which is shorter than a minute.
+        Err(DurationError::Empty) if !text.trim().is_empty() => 0,
+        Err(e) => return Err(why(text, &e)),
+    };
     if total < MIN_SECS {
         return Err("the shortest is one minute".to_owned());
     }
@@ -71,29 +32,48 @@ pub fn parse(text: &str) -> Result<u64, String> {
     Ok(total)
 }
 
+/// The bot's sentence for what the SDK's parser refused.
+fn why(text: &str, e: &DurationError) -> String {
+    match e {
+        DurationError::MissingUnit(n) => format!("{n} what? Add a unit, like {n}m or {n}h"),
+        DurationError::UnknownUnit(u) => {
+            format!("\"{u}\" is not a unit I know; use s, m, h, d or w")
+        }
+        DurationError::Invalid(t) => format!("\"{t}\" doesn't start with a number; try 10m or 2h"),
+        DurationError::TooLong(_) if number_too_large(text) => {
+            "that number is too large".to_owned()
+        }
+        DurationError::TooLong(_) => "that is too long".to_owned(),
+        DurationError::Empty | DurationError::TooShort(_) => {
+            "say how long, like 10m, 2h or 1d".to_owned()
+        }
+    }
+}
+
+/// Whether the parser stopped at a number too large to read, rather than at a total too long
+/// to count: the first such number, with everything before it still counting.
+fn number_too_large(text: &str) -> bool {
+    let mut start = None;
+    for (i, c) in text.char_indices().chain([(text.len(), ' ')]) {
+        match (c.is_ascii_digit(), start) {
+            (true, None) => start = Some(i),
+            (false, Some(s)) if text[s..i].parse::<u64>().is_err() => {
+                return !matches!(duration::parse(&text[..s]), Err(DurationError::TooLong(_)));
+            }
+            (false, Some(_)) => start = None,
+            _ => {}
+        }
+    }
+    false
+}
+
 /// Says a duration in words, to the minute: `1 hour 30 minutes`, `2 days`.
 #[must_use]
 pub fn say(secs: u64) -> String {
-    let units = [
-        (604_800, "week"),
-        (86_400, "day"),
-        (3600, "hour"),
-        (60, "minute"),
-    ];
-    let mut left = secs;
-    let mut parts = Vec::new();
-    for (size, name) in units {
-        let n = left / size;
-        if n > 0 {
-            left -= n * size;
-            parts.push(format!("{n} {name}{}", if n == 1 { "" } else { "s" }));
-        }
-    }
-    if parts.is_empty() {
+    if secs < 60 {
         return format!("{secs} seconds");
     }
-    parts.truncate(2);
-    parts.join(" ")
+    duration::describe(Duration::from_secs(secs - secs % 60), 2)
 }
 
 /// How long ago `then` was, at `now` (both ms), in rough words: `just now`, `5 minutes ago`,
@@ -146,5 +126,51 @@ mod tests {
         assert_eq!(ago(0, 30_000), "just now");
         assert_eq!(ago(0, 3 * 3_600_000), "3 hours ago");
         assert_eq!(ago(0, 86_400_000), "1 day ago");
+    }
+
+    /// Every sentence the parser can answer, as moderators have read them.
+    #[test]
+    fn says_why_not() {
+        let why = |t: &str| parse(t).unwrap_err();
+        assert_eq!(why(" "), "say how long, like 10m, 2h or 1d");
+        assert_eq!(why(" , "), "the shortest is one minute");
+        assert_eq!(
+            why("Soon"),
+            "\"Soon\" doesn't start with a number; try 10m or 2h"
+        );
+        assert_eq!(
+            why("10m x"),
+            "\"10m x\" doesn't start with a number; try 10m or 2h"
+        );
+        assert_eq!(why("10"), "10 what? Add a unit, like 10m or 10h");
+        assert_eq!(
+            why("5 Parsecs"),
+            "\"parsecs\" is not a unit I know; use s, m, h, d or w"
+        );
+        assert_eq!(why("99999999999999999999m"), "that number is too large");
+        assert_eq!(why("1m 99999999999999999999m"), "that number is too large");
+        assert_eq!(why("9999999999999999w"), "that is too long");
+        assert_eq!(
+            why("9999999999999999w 99999999999999999999m"),
+            "that is too long"
+        );
+        assert_eq!(why("30s"), "the shortest is one minute");
+        assert_eq!(why("29d"), "the longest is 28 days");
+        assert_eq!(parse(" 1H, 30 mins ").unwrap(), 5400);
+        assert_eq!(parse("90s").unwrap(), 90);
+    }
+
+    #[test]
+    fn says_every_length() {
+        assert_eq!(say(0), "0 seconds");
+        assert_eq!(say(1), "1 seconds");
+        assert_eq!(say(59), "59 seconds");
+        assert_eq!(say(60), "1 minute");
+        assert_eq!(say(90), "1 minute");
+        assert_eq!(say(3601), "1 hour");
+        assert_eq!(say(3661), "1 hour 1 minute");
+        assert_eq!(say(694_861), "1 week 1 day");
+        assert_eq!(ago(0, 59 * 86_400_000), "59 days ago");
+        assert_eq!(ago(0, 400 * 86_400_000), "13 months ago");
     }
 }

@@ -2,61 +2,41 @@
 //! may act on them (checked the way the host would, see `rank.rs`), and telling them by direct
 //! message what was done.
 
-use std::collections::HashMap;
-
+use zaun_bot::framework::BotError;
 use zaun_bot::prelude::*;
-use zaun_bot::types::OptionValue;
 use zaun_bot::{community, messages};
 
 use crate::{Moderation, rank};
 
-/// The member named by option `name`: the command's resolved copy, or the host's.
-pub fn picked(command: &CommandData, name: &str) -> Option<Member> {
-    let Some(OptionValue::Id(id)) = command.value(name) else {
-        return None;
-    };
+/// The member the `member` option names: the command's resolved copy, or the host's.
+///
+/// # Errors
+/// "Pick a member." when there is none.
+pub fn picked(command: &CommandData) -> Result<Member, BotError> {
+    let id = command.id("member").ok_or("Pick a member.")?;
     command
-        .resolved
-        .members
-        .iter()
-        .find(|m| &m.member_id == id)
+        .member("member")
         .cloned()
         .or_else(|| community::get_member(id).ok())
+        .ok_or_else(|| "Pick a member.".into())
 }
 
-/// The member named by the `member` option, once the moderator may act on them. Otherwise the
-/// moderator is told why not, and there is none.
-pub fn target(bot: &Moderation, ctx: &Context, command: &CommandData) -> Option<Member> {
-    let Some(target) = picked(command, "member") else {
-        let _ = ctx.reply_ephemeral("Pick a member.");
-        return None;
-    };
-    may_act(bot, ctx, &target).then_some(target)
-}
-
-/// The role positions of the community, by role id.
-fn positions() -> HashMap<String, u32> {
-    community::list_roles()
-        .map(|roles| roles.into_iter().map(|r| (r.role_id, r.position)).collect())
-        .unwrap_or_default()
-}
-
-/// Whether the invoker may act on `target`; tells them why not.
-fn may_act(bot: &Moderation, ctx: &Context, target: &Member) -> bool {
-    let check = rank::check(
+/// The member named by the `member` option, once the moderator may act on them (checked
+/// against the community's roles).
+///
+/// # Errors
+/// Why the moderator may not, for them to read.
+pub fn target(bot: &Moderation, ctx: &Context, command: &CommandData) -> Result<Member, BotError> {
+    let target = picked(command)?;
+    rank::check(
         (&ctx.member.member_id, &ctx.member.role_ids),
         (&target.member_id, &target.role_ids),
         bot.settings.owner.as_deref(),
         bot.me.as_deref(),
-        &positions(),
-    );
-    match check {
-        Ok(()) => true,
-        Err(why) => {
-            let _ = ctx.reply_ephemeral(why.say(bot.settings.owner.is_some()));
-            false
-        }
-    }
+        &community::list_roles().unwrap_or_default(),
+    )
+    .map_err(|why| why.say(bot.settings.owner.is_some()))?;
+    Ok(target)
 }
 
 /// Tells a member by direct message, when the owner turned that on. Whether it arrived.

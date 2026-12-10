@@ -1,35 +1,30 @@
 //! `/untimeout`: lifts a member's timeout early. The mod log records it.
 
 use zaun_bot::community;
+use zaun_bot::framework::HandlerResult;
 use zaun_bot::prelude::*;
+use zaun_bot::time::now_ms;
 
-use super::{TIMEOUT_MEMBERS, member_option, reason, reason_option};
+use super::{member_option, reason, reason_option};
 use crate::modlog::{self, GREEN, entry, reason_line};
 use crate::text::refused;
-use crate::{Moderation, members, now};
+use crate::{Moderation, members};
 
 pub const NAME: &str = "untimeout";
 
-pub fn definition() -> ApplicationCommand {
+pub fn definition() -> SlashCommand {
     SlashCommand::new(NAME, "Lift a member's timeout")
-        .default_member_permissions(TIMEOUT_MEMBERS)
+        .needs(Permissions::TIMEOUT_MEMBERS)
         .option(member_option("Whose timeout"))
         .option(reason_option("Why"))
-        .build()
 }
 
-pub fn run(bot: &mut Moderation, ctx: &Context, command: &CommandData) {
-    let Some(target) = members::target(bot, ctx, command) else {
-        return;
-    };
-    let Some(reason) = reason(ctx, command) else {
-        return;
-    };
-    if let Err(e) = community::timeout(&target.member_id, None, reason.as_deref()) {
-        let _ = ctx.reply_ephemeral(refused("lift their timeout", &e, "Timeout members"));
-        return;
-    }
-    bot.timed_out.insert(target.member_id.clone(), now());
+pub fn run(bot: &mut Moderation, ctx: &Context, command: &CommandData) -> HandlerResult {
+    let target = members::target(bot, ctx, command)?;
+    let reason = reason(command)?;
+    community::timeout(&target.member_id, None, reason.as_deref())
+        .map_err(|e| refused("lift their timeout", &e, "Timeout members"))?;
+    bot.timed_out.insert(target.member_id.clone(), now_ms());
     modlog::post(
         bot,
         entry(
@@ -43,4 +38,5 @@ pub fn run(bot: &mut Moderation, ctx: &Context, command: &CommandData) {
         ),
     );
     let _ = ctx.reply_ephemeral(format!("{} is no longer timed out.", target.display_name));
+    Ok(())
 }

@@ -3,33 +3,29 @@
 //! the mod log records it.
 
 use zaun_bot::community;
+use zaun_bot::framework::HandlerResult;
 use zaun_bot::prelude::*;
 
-use super::{KICK_MEMBERS, member_option, reason, reason_option};
+use super::{member_option, reason, reason_option};
 use crate::modlog::{self, ORANGE, entry, reason_line};
 use crate::text::refused;
 use crate::{Moderation, members};
 
 pub const NAME: &str = "kick";
 
-pub fn definition() -> ApplicationCommand {
+pub fn definition() -> SlashCommand {
     SlashCommand::new(
         NAME,
         "Remove a member (they can join again with an invitation)",
     )
-    .default_member_permissions(KICK_MEMBERS)
+    .needs(Permissions::KICK_MEMBERS)
     .option(member_option("Who to kick"))
     .option(reason_option("Why"))
-    .build()
 }
 
-pub fn run(bot: &Moderation, ctx: &Context, command: &CommandData) {
-    let Some(target) = members::target(bot, ctx, command) else {
-        return;
-    };
-    let Some(reason) = reason(ctx, command) else {
-        return;
-    };
+pub fn run(bot: &mut Moderation, ctx: &Context, command: &CommandData) -> HandlerResult {
+    let target = members::target(bot, ctx, command)?;
+    let reason = reason(command)?;
     let because = reason
         .as_deref()
         .map(|r| format!(": {r}"))
@@ -48,8 +44,7 @@ pub fn run(bot: &Moderation, ctx: &Context, command: &CommandData) {
         if told {
             text.push_str(" (They already got the direct message.)");
         }
-        let _ = ctx.reply_ephemeral(text);
-        return;
+        return Err(text.into());
     }
     modlog::post(
         bot,
@@ -71,4 +66,5 @@ pub fn run(bot: &Moderation, ctx: &Context, command: &CommandData) {
         ),
     );
     let _ = ctx.reply_ephemeral(format!("Kicked {}.", target.display_name));
+    Ok(())
 }

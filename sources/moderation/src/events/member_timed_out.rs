@@ -2,14 +2,15 @@
 //! it a moment ago (its command logged it already).
 
 use zaun_bot::prelude::*;
+use zaun_bot::time::now_ms;
 use zaun_bot::types::MemberTimeout;
 
 use super::OWN_ACTION_MS;
 use crate::modlog::{self, GREEN, ORANGE, entry};
-use crate::{Moderation, duration, now};
+use crate::{Moderation, duration};
 
 pub fn handle(bot: &mut Moderation, timeout: &MemberTimeout) {
-    let at = now();
+    let at = now_ms();
     bot.timed_out
         .retain(|_, t| at.saturating_sub(*t) < OWN_ACTION_MS);
     if bot.timed_out.contains_key(&timeout.member_id) {

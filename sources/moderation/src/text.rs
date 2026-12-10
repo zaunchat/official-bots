@@ -1,23 +1,15 @@
-//! The bot's longer messages, and how it cuts and quotes the text it shows.
+//! The bot's longer messages, and how it quotes the text it shows (cut with the SDK's
+//! `text::truncate`).
 
 use zaun_bot::prelude::*;
+use zaun_bot::text::truncate;
 
 /// How much of a message's text an edit entry quotes.
 pub const QUOTE_MAX: usize = 1500;
 
-/// `text` cut to `max` characters, with an ellipsis when cut.
-pub fn cut(text: &str, max: usize) -> String {
-    if text.chars().count() <= max {
-        return text.to_owned();
-    }
-    let mut s: String = text.chars().take(max.saturating_sub(1)).collect();
-    s.push('…');
-    s
-}
-
 /// `text` as a Markdown quote.
 pub fn quote(text: &str) -> String {
-    let text = cut(text, QUOTE_MAX);
+    let text = truncate(text, QUOTE_MAX);
     if text.trim().is_empty() {
         return "> *(no text)*".to_owned();
     }
@@ -53,8 +45,9 @@ mod tests {
         assert_eq!(quote(" "), "> *(no text)*");
         let long = "x".repeat(QUOTE_MAX + 50);
         assert_eq!(quote(&long).chars().count(), QUOTE_MAX + 2);
-        assert_eq!(cut("abc", 2), "a…");
-        assert_eq!(cut("ab", 2), "ab");
+        assert_eq!(truncate("abc", 2), "a…");
+        assert_eq!(truncate("ab", 2), "ab");
+        assert_eq!(quote("a\nb\n"), "> a\n> b");
     }
 
     #[test]

@@ -3,12 +3,13 @@
 //! by `/ban` already.
 
 use zaun_bot::prelude::*;
+use zaun_bot::time::now_ms;
 use zaun_bot::types::MemberBan;
 
 use super::by_line;
+use crate::Moderation;
 use crate::bans::{self, BanRecord};
 use crate::modlog::{self, RED, entry, reason_line};
-use crate::{Moderation, now};
 
 pub fn handle(bot: &Moderation, ban: &MemberBan) {
     if ban.by.is_some() && ban.by == bot.me {
@@ -18,7 +19,7 @@ pub fn handle(bot: &Moderation, ban: &MemberBan) {
         member: ban.member_id.clone(),
         name: None,
         reason: ban.reason.clone(),
-        at: now(),
+        at: now_ms(),
         by_me: false,
     });
     modlog::post(

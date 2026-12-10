@@ -1,40 +1,35 @@
 //! `/clearwarns`: clears all of a member's warnings, or one of them by its number. Numbers are
 //! never reused, so the member's next warning still gets a new one.
 
+use zaun_bot::framework::HandlerResult;
 use zaun_bot::prelude::*;
 
-use super::{TIMEOUT_MEMBERS, member_option};
+use super::{member_option, not_saved};
 use crate::modlog::{self, BLUE, entry};
 use crate::settings::Warnings;
 use crate::{Moderation, members, store};
 
 pub const NAME: &str = "clearwarns";
 
-pub fn definition() -> ApplicationCommand {
+pub fn definition() -> SlashCommand {
     SlashCommand::new(NAME, "Clear a member's warnings, or one of them")
-        .default_member_permissions(TIMEOUT_MEMBERS)
+        .needs(Permissions::TIMEOUT_MEMBERS)
         .option(member_option("Whose warnings"))
         .option(
             CommandOptionBuilder::integer("warning", "The number of one warning (all if empty)")
                 .range(1.0, 1e9),
         )
-        .build()
 }
 
-pub fn run(bot: &Moderation, ctx: &Context, command: &CommandData) {
-    let Some(target) = members::picked(command, "member") else {
-        let _ = ctx.reply_ephemeral("Pick a member.");
-        return;
-    };
+pub fn run(bot: &mut Moderation, ctx: &Context, command: &CommandData) -> HandlerResult {
+    let target = members::picked(command)?;
     let key = store::warnings(&target.member_id);
     let mut warns: Warnings = store::load(&key).unwrap_or_default();
     let (title, answer) = match command.int("warning") {
         Some(n) => {
             let removed = u32::try_from(n).is_ok_and(|n| warns.remove(n));
             if !removed {
-                let _ =
-                    ctx.reply_ephemeral(format!("{} has no warning #{n}.", target.display_name));
-                return;
+                return Err(format!("{} has no warning #{n}.", target.display_name).into());
             }
             (
                 format!("Warning #{n} removed"),
@@ -55,11 +50,13 @@ pub fn run(bot: &Moderation, ctx: &Context, command: &CommandData) {
     } else {
         store::save(&key, &warns)
     };
-    if let Err(code) = saved {
-        log_info!("warnings not saved: {code}");
-        let _ = ctx.reply_ephemeral("I couldn't save that (my storage is full or not granted).");
-        return;
-    }
+    saved.map_err(|code| {
+        not_saved(
+            "warnings",
+            &code,
+            "I couldn't save that (my storage is full or not granted).",
+        )
+    })?;
     modlog::post(
         bot,
         entry(
@@ -73,4 +70,5 @@ pub fn run(bot: &Moderation, ctx: &Context, command: &CommandData) {
         ),
     );
     let _ = ctx.reply_ephemeral(answer);
+    Ok(())
 }

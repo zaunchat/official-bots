@@ -2,20 +2,22 @@
 //! are told by direct message first (once out, a message may no longer reach them), the mod
 //! log records it, and the ban is remembered for `/unban`'s suggestions.
 
+use zaun_bot::framework::HandlerResult;
 use zaun_bot::moderation;
 use zaun_bot::prelude::*;
+use zaun_bot::time::now_ms;
 
-use super::{BAN_MEMBERS, member_option, reason, reason_option};
+use super::{member_option, reason, reason_option};
 use crate::bans::{self, BanRecord};
 use crate::modlog::{self, RED, entry, reason_line};
 use crate::text::refused;
-use crate::{Moderation, duration, members, now, settings};
+use crate::{Moderation, duration, members, settings};
 
 pub const NAME: &str = "ban";
 
-pub fn definition() -> ApplicationCommand {
+pub fn definition() -> SlashCommand {
     SlashCommand::new(NAME, "Ban a member")
-        .default_member_permissions(BAN_MEMBERS)
+        .needs(Permissions::BAN_MEMBERS)
         .option(member_option("Who to ban"))
         .option(reason_option("Why"))
         .option(
@@ -25,16 +27,11 @@ pub fn definition() -> ApplicationCommand {
                 .choice("the last day", "1d")
                 .choice("the last 7 days", "7d"),
         )
-        .build()
 }
 
-pub fn run(bot: &Moderation, ctx: &Context, command: &CommandData) {
-    let Some(target) = members::target(bot, ctx, command) else {
-        return;
-    };
-    let Some(reason) = reason(ctx, command) else {
-        return;
-    };
+pub fn run(bot: &mut Moderation, ctx: &Context, command: &CommandData) -> HandlerResult {
+    let target = members::target(bot, ctx, command)?;
+    let reason = reason(command)?;
     let because = reason
         .as_deref()
         .map(|r| format!(": {r}"))
@@ -51,8 +48,7 @@ pub fn run(bot: &Moderation, ctx: &Context, command: &CommandData) {
         if told {
             text.push_str(" (They already got the direct message.)");
         }
-        let _ = ctx.reply_ephemeral(text);
-        return;
+        return Err(text.into());
     }
     let mut lines = vec![
         (
@@ -76,9 +72,10 @@ pub fn run(bot: &Moderation, ctx: &Context, command: &CommandData) {
         member: target.member_id.clone(),
         name: Some(target.display_name.clone()),
         reason: reason.clone(),
-        at: now(),
+        at: now_ms(),
         by_me: true,
     });
     modlog::post(bot, entry("Banned", RED, &lines));
     let _ = ctx.reply_ephemeral(format!("Banned {}.", target.display_name));
+    Ok(())
 }

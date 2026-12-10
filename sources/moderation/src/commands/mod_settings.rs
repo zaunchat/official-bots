@@ -3,25 +3,23 @@
 //! to the owner only, so whoever uses it is the owner: the bot remembers them, to keep their
 //! messages out of `/purge` and to check rank the way the host does.
 
+use zaun_bot::framework::HandlerResult;
 use zaun_bot::prelude::*;
-use zaun_bot::types::{OptionKind, OptionValue};
 
-use super::OWNER_ONLY;
+use super::not_saved;
 use crate::modlog::{self, GRAY, entry};
 use crate::settings::Settings;
 use crate::{Moderation, duration, store};
 
 pub const NAME: &str = "mod-settings";
 
-pub fn definition() -> ApplicationCommand {
-    let on_off = || CommandOptionBuilder::new(OptionKind::Boolean, "on", "On or off").required();
+pub fn definition() -> SlashCommand {
+    let on_off = || CommandOptionBuilder::boolean("on", "On or off").required();
     SlashCommand::new(NAME, "Set up the moderation bot (owner only)")
-        .default_member_permissions(OWNER_ONLY)
+        .owner_only()
         .sub_command(
-            SubCommand::new("log-channel", "Keep the mod log in this channel").option(
-                CommandOptionBuilder::new(OptionKind::Channel, "channel", "The mod-log channel")
-                    .required(),
-            ),
+            SubCommand::new("log-channel", "Keep the mod log in this channel")
+                .option(CommandOptionBuilder::channel("channel", "The mod-log channel").required()),
         )
         .sub_command(SubCommand::new("log-off", "Stop the mod log"))
         .sub_command(
@@ -58,27 +56,18 @@ pub fn definition() -> ApplicationCommand {
             .option(on_off()),
         )
         .sub_command(SubCommand::new("show", "Show the settings"))
-        .build()
 }
 
-pub fn run(bot: &mut Moderation, ctx: &Context, command: &CommandData) {
+pub fn run(bot: &mut Moderation, ctx: &Context, command: &CommandData) -> HandlerResult {
     // Only the owner can use this command, so whoever does is the owner.
     let mut next = bot.settings.clone();
     next.owner = Some(ctx.member.member_id.clone());
     let sub = command.sub_command.as_deref().unwrap_or_default();
     let answer = match sub {
         "log-channel" => {
-            let Some(OptionValue::Id(id)) = command.value("channel") else {
-                let _ = ctx.reply_ephemeral("Pick a channel.");
-                return;
-            };
-            next.log_channel_name = command
-                .resolved
-                .channels
-                .iter()
-                .find(|c| &c.channel_id == id)
-                .map(|c| c.name.clone());
-            next.log_channel = Some(id.clone());
+            let id = command.id("channel").ok_or("Pick a channel.")?;
+            next.log_channel_name = command.channel("channel").map(|c| c.name.clone());
+            next.log_channel = Some(id.to_owned());
             format!(
                 "The mod log goes to {}. Make sure only moderators can see it.",
                 next.log_label()
@@ -91,22 +80,13 @@ pub fn run(bot: &mut Moderation, ctx: &Context, command: &CommandData) {
         }
         "escalation" => {
             let at = command.int("warnings").unwrap_or(0);
-            let Ok(at) = u32::try_from(at) else {
-                let _ = ctx.reply_ephemeral("Pick 0 (off) to 20 warnings.");
-                return;
-            };
-            if at > 20 {
-                let _ = ctx.reply_ephemeral("Pick 0 (off) to 20 warnings.");
-                return;
-            }
+            let at = u32::try_from(at)
+                .ok()
+                .filter(|at| *at <= 20)
+                .ok_or("Pick 0 (off) to 20 warnings.")?;
             if let Some(text) = command.str("timeout") {
-                match duration::parse(text) {
-                    Ok(s) => next.escalate_secs = s,
-                    Err(why) => {
-                        let _ = ctx.reply_ephemeral(format!("How long a timeout? {why}."));
-                        return;
-                    }
-                }
+                next.escalate_secs =
+                    duration::parse(text).map_err(|why| format!("How long a timeout? {why}."))?;
             }
             next.escalate_at = at;
             if at == 0 {
@@ -143,18 +123,17 @@ pub fn run(bot: &mut Moderation, ctx: &Context, command: &CommandData) {
             )
         }
         "show" => describe(&next),
-        _ => return,
+        _ => return Ok(()),
     };
     let first_log = sub == "log-channel";
-    match store::save(store::SETTINGS, &next) {
-        Ok(()) => bot.settings = next,
-        Err(code) => {
-            log_info!("settings not saved: {code}");
-            let _ =
-                ctx.reply_ephemeral("I couldn't save that (my storage is full or not granted).");
-            return;
-        }
-    }
+    store::save(store::SETTINGS, &next).map_err(|code| {
+        not_saved(
+            "settings",
+            &code,
+            "I couldn't save that (my storage is full or not granted).",
+        )
+    })?;
+    bot.settings = next;
     let _ = ctx.reply_ephemeral(answer);
     if first_log
         && modlog::post(
@@ -177,6 +156,7 @@ pub fn run(bot: &mut Moderation, ctx: &Context, command: &CommandData) {
                 .ephemeral(),
         );
     }
+    Ok(())
 }
 
 /// The answer to `/mod-settings show`.

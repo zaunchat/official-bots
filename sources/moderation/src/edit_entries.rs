@@ -34,7 +34,7 @@ fn redacted(e: &EditEntry) -> Reply {
         BLUE,
         &[
             ("Member", mention::member(&e.author)),
-            ("Channel", format!("<#{}>", e.channel)),
+            ("Channel", mention::channel(&e.channel)),
             ("Text", "*(removed: the message was deleted)*".to_owned()),
         ],
     ))

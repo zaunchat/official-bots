@@ -6,10 +6,11 @@
 //! of the bot's own `/purge` (it wrote its entry already).
 
 use zaun_bot::prelude::*;
+use zaun_bot::time::now_ms;
 
 use super::OWN_ACTION_MS;
 use crate::modlog::{self, GRAY, entry};
-use crate::{Moderation, edit_entries, now};
+use crate::{Moderation, edit_entries};
 
 /// One message was deleted.
 pub fn handle(bot: &mut Moderation, ctx: &EventContext, channel_id: &str, message_id: &str) {
@@ -30,7 +31,7 @@ pub fn handle(bot: &mut Moderation, ctx: &EventContext, channel_id: &str, messag
         entry(
             "Message deleted",
             GRAY,
-            &[("Author", who), ("Channel", format!("<#{channel_id}>"))],
+            &[("Author", who), ("Channel", mention::channel(channel_id))],
         ),
     );
 }
@@ -44,7 +45,7 @@ pub fn handle_bulk(bot: &mut Moderation, channel_id: &str, ids: &[String]) {
     let ours = bot
         .purged
         .get(channel_id)
-        .is_some_and(|&at| now().saturating_sub(at) < OWN_ACTION_MS);
+        .is_some_and(|&at| now_ms().saturating_sub(at) < OWN_ACTION_MS);
     if ours || !bot.settings.log_deletes || bot.logs_channel(channel_id) {
         return;
     }
@@ -53,7 +54,7 @@ pub fn handle_bulk(bot: &mut Moderation, channel_id: &str, ids: &[String]) {
         entry(
             &format!("{} messages deleted", ids.len()),
             GRAY,
-            &[("Channel", format!("<#{channel_id}>"))],
+            &[("Channel", mention::channel(channel_id))],
         ),
     );
 }

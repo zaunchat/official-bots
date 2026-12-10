@@ -1,9 +1,9 @@
 //! What the bot keeps in its storage: JSON under a few keys. Message text is kept only inside
-//! the mod log itself, never here.
+//! the mod log itself, never here. The keys have no prefix (the SDK's `kv::Store::new("")`).
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
-use zaun_bot::storage;
+use zaun_bot::kv::Store;
 
 /// The settings (`settings::Settings`).
 pub const SETTINGS: &str = "settings";
@@ -25,10 +25,7 @@ pub fn edit(message: &str) -> String {
 
 /// Reads `key`; none when it is missing or unreadable.
 pub fn load<T: DeserializeOwned>(key: &str) -> Option<T> {
-    storage::get(key)
-        .ok()
-        .flatten()
-        .and_then(|b| serde_json::from_slice(&b).ok())
+    Store::new("").load(key).ok().flatten()
 }
 
 /// Writes `value` under `key`.
@@ -36,8 +33,7 @@ pub fn load<T: DeserializeOwned>(key: &str) -> Option<T> {
 /// # Errors
 /// The reason it wasn't written, for the bot's log.
 pub fn save<T: Serialize>(key: &str, value: &T) -> Result<(), String> {
-    let bytes = serde_json::to_vec(value).map_err(|e| e.to_string())?;
-    storage::set(key, &bytes).map_err(|e| e.code)
+    Store::new("").save(key, value).map_err(|e| e.code)
 }
 
 /// Deletes `key`.
@@ -45,5 +41,5 @@ pub fn save<T: Serialize>(key: &str, value: &T) -> Result<(), String> {
 /// # Errors
 /// The host's error code, for the bot's log.
 pub fn delete(key: &str) -> Result<(), String> {
-    storage::delete(key).map_err(|e| e.code)
+    Store::new("").delete(key).map_err(|e| e.code)
 }

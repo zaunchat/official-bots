@@ -67,7 +67,7 @@ impl Settings {
         match (&self.log_channel, &self.log_channel_name) {
             (None, _) => "off".to_owned(),
             (Some(_), Some(name)) => format!("#{name}"),
-            (Some(id), None) => format!("<#{id}>"),
+            (Some(id), None) => zaun_bot::mention::channel(id),
         }
     }
 }
