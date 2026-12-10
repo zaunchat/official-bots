@@ -15,8 +15,10 @@ rust-version = "1.95"
 repository = "https://github.com/zaunchat/official-bots"
 
 [workspace.dependencies]
-# The bot SDK, pinned to a commit of zaun-bot's main branch: v0.5.0 (zaun:bot@0.5.0).
-zaun-bot = { git = "https://github.com/zaunchat/zaun-bot", rev = "85444d94f673553f37e6d03ac5e27fc35261de4a" }
+# The bot SDK, pinned to a commit of zaun-bot's main branch: the helpers and the framework
+# (de85132, zaun:bot@0.6.0), before main moved to zaun:bot@1.0.0. Switch to zaun-bot 0.7.0 once
+# it is released only together with the move to zaun:bot@1.0.0 (zaun-host 0.9.0 or newer).
+zaun-bot = { git = "https://github.com/zaunchat/zaun-bot", rev = "de85132084828ad1b94226942af1fae998740600" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 getrandom = "0.3"
