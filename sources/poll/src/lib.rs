@@ -5,9 +5,10 @@
 //!
 //! How the code is laid out (every official bot follows it):
 //!
-//! - `lib.rs` (this file): the bot and the [`Bot`] impl, which only hands each call to a
-//!   command or a component handler.
-//! - `commands/`: one file per slash command, holding its definition and what it does.
+//! - `lib.rs` (this file): the bot, and the [`Framework`] impl, which routes the command and
+//!   the buttons to their handlers (`zaun_bot::framework`).
+//! - `commands/`: one file per slash command, holding its definition and its handler; `mod.rs`
+//!   builds the router.
 //! - `components/`: one file per kind of button (vote, close), named by its `custom_id`.
 //! - `model.rs`: a poll and its votes, with no host calls, so it is tested natively.
 //! - `render.rs`: how a poll looks in the channel: its embed and buttons.
@@ -19,24 +20,20 @@ pub mod model;
 mod render;
 mod store;
 
+use zaun_bot::framework::{App, Framework, Router};
 use zaun_bot::prelude::*;
 
 /// The bot. Everything it knows about a poll is in storage, so it has no state.
 #[derive(Default)]
 pub(crate) struct PollBot;
 
-impl Bot for PollBot {
-    fn commands(&mut self, _: &Config) -> Vec<ApplicationCommand> {
-        commands::all()
-    }
+/// No events or timers: every interaction goes through the router.
+impl Bot for PollBot {}
 
-    fn on_command(&mut self, ctx: Context, command: CommandData) {
-        commands::run(&ctx, &command);
-    }
-
-    fn on_component(&mut self, ctx: Context, component: ComponentData) {
-        components::run(&ctx, &component);
+impl Framework for PollBot {
+    fn router() -> Router<Self> {
+        commands::router()
     }
 }
 
-export_bot!(PollBot);
+export_bot!(App<PollBot>);

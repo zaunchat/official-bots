@@ -13,8 +13,10 @@ repository.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-zaun-bot.workspace = true
+zaun-bot = { workspace = true, features = ["json"] }
 serde.workspace = true
+
+[dev-dependencies]
 serde_json.workspace = true
 
 [lints]

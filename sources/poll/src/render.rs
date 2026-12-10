@@ -2,13 +2,10 @@
 //! and while it is open, a button per option and a button to close it.
 
 use zaun_bot::prelude::*;
+use zaun_bot::text::color;
 
 use crate::components::{close, vote};
 use crate::model::Poll;
-
-/// Embed colours: green for open polls, a quiet grey once closed.
-const OPEN_COLOR: u32 = 0x2f9e44;
-const CLOSED_COLOR: u32 = 0x868e96;
 
 /// The message for poll `id`. A closed poll shows the final result and no buttons.
 pub fn poll(id: &str, poll: &Poll, closed: bool) -> Reply {
@@ -16,7 +13,8 @@ pub fn poll(id: &str, poll: &Poll, closed: bool) -> Reply {
         .title(format!("📊 {}", poll.question))
         .description(poll.lines(closed))
         .footer(poll.footer(closed))
-        .color(if closed { CLOSED_COLOR } else { OPEN_COLOR });
+        // Green for open polls, a quiet grey once closed.
+        .color(if closed { color::GRAY } else { color::GREEN });
     let mut reply = Reply::new().embed(embed);
     if closed {
         return reply;

@@ -1,0 +1,54 @@
+[
+    ApplicationCommand {
+        kind: CommandKind::ChatInput,
+        name: "poll",
+        name-localizations: [],
+        description: "Ask a question with buttons to vote on",
+        description-localizations: [],
+        options: [
+            CommandEntry::ValueOption(
+                CommandOption {
+                    kind: OptionKind::String,
+                    name: "question",
+                    name-localizations: [],
+                    description: "What to ask",
+                    description-localizations: [],
+                    required: true,
+                    choices: [],
+                    channel-types: [],
+                    min-value: None,
+                    max-value: None,
+                    min-length: Some(
+                        1,
+                    ),
+                    max-length: Some(
+                        200,
+                    ),
+                    autocomplete: false,
+                },
+            ),
+            CommandEntry::ValueOption(
+                CommandOption {
+                    kind: OptionKind::String,
+                    name: "options",
+                    name-localizations: [],
+                    description: "Up to 10 choices separated by commas (Yes and No if you leave it empty)",
+                    description-localizations: [],
+                    required: false,
+                    choices: [],
+                    channel-types: [],
+                    min-value: None,
+                    max-value: None,
+                    min-length: Some(
+                        1,
+                    ),
+                    max-length: Some(
+                        600,
+                    ),
+                    autocomplete: false,
+                },
+            ),
+        ],
+        default-member-permissions: None,
+    },
+]

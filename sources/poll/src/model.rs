@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
+use zaun_bot::text::{plural, split_list};
 
 /// The most options a poll may have (two rows of five buttons).
 pub const MAX_OPTIONS: usize = 10;
@@ -35,7 +36,8 @@ pub enum Vote {
     Withdrawn,
 }
 
-/// Reads the options as typed: `a | b | c`, `a; b` or `a, b, c`. Empty means Yes / No.
+/// Reads the options as typed (`text::split_list`): `a | b | c`, `a; b` or `a, b, c`. Empty
+/// means Yes / No.
 ///
 /// # Errors
 /// A sentence for the person who typed them.
@@ -44,13 +46,8 @@ pub fn parse_options(text: &str) -> Result<Vec<String>, String> {
     if text.is_empty() {
         return Ok(vec!["Yes".to_owned(), "No".to_owned()]);
     }
-    let sep: &[char] = if text.contains(['|', ';']) {
-        &['|', ';']
-    } else {
-        &[',']
-    };
     let mut options: Vec<String> = Vec::new();
-    for raw in text.split(sep).map(str::trim).filter(|s| !s.is_empty()) {
+    for raw in split_list(text) {
         if raw.chars().count() > MAX_OPTION_CHARS {
             return Err(format!(
                 "each option can be at most {MAX_OPTION_CHARS} characters"
@@ -62,7 +59,7 @@ pub fn parse_options(text: &str) -> Result<Vec<String>, String> {
         {
             return Err(format!("\"{raw}\" is in the list twice"));
         }
-        options.push(raw.to_owned());
+        options.push(raw);
     }
     match options.len() {
         0 | 1 => Err("give at least two options, separated by commas".to_owned()),
@@ -121,11 +118,7 @@ impl Poll {
                 } else {
                     ""
                 };
-                let votes = if n == 1 {
-                    "1 vote".to_owned()
-                } else {
-                    format!("{n} votes")
-                };
+                let votes = plural(n, "vote", "votes");
                 format!("**{option}**{win}\n`{bar}` {votes} · {pct}%")
             })
             .collect::<Vec<_>>()
@@ -134,12 +127,7 @@ impl Poll {
 
     /// The footer: total votes and who asked.
     pub fn footer(&self, closed: bool) -> String {
-        let total = self.votes.len();
-        let votes = if total == 1 {
-            "1 vote".to_owned()
-        } else {
-            format!("{total} votes")
-        };
+        let votes = plural(self.votes.len(), "vote", "votes");
         if closed {
             format!("Closed · {votes} · asked by {}", self.author_name)
         } else {
