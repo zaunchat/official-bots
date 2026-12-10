@@ -2,3 +2,15 @@
 # verified the signed package. Once a row is merged, only `yanked` may be set on it.
 # Format: https://github.com/zaunchat/zaun-registry/blob/main/schemas/releases.schema.json
 
+
+[[release]]
+version = "1.0.0"
+channel = "stable"
+url = "https://github.com/zaunchat/official-bots/releases/download/giveaway-v1.0.0/chat.zaun.giveaway-1.0.0.zbot"
+sha3 = "e46f5ad13be78cd2c4d0d0f88f3b5e39fb3cff9f7196c7ef9ae17328e57e53fc"
+header_hash = "1402a100bfe980b7c7725aebcd4c27461aa25e06a5902ae6d02409a7c0df981e"
+size = 638635
+key = "tvnjYamqi2Tr-91dmYhWcCvUTVbqLfjlFghyAUqDNOQ"
+source_rev = "385d65ba59fe448b0d019b0e8bfe7507cd298050"
+repo_id = 1484110932
+date = "2026-12-10"
