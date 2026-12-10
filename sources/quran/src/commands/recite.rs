@@ -3,6 +3,7 @@
 //! The recitation itself (fetching, encoding, feeding the stream) is in `recital.rs`.
 
 use zaun_bot::audio::{AudioFormat, StreamOptions};
+use zaun_bot::framework::HandlerResult;
 use zaun_bot::prelude::*;
 
 use crate::QuranBot;
@@ -14,7 +15,7 @@ pub const NAME: &str = "recite";
 /// The reciter when none is picked: Mishary Rashid Alafasy.
 const DEFAULT_RECITER: u32 = 7;
 
-pub fn definition() -> ApplicationCommand {
+pub fn definition() -> SlashCommand {
     let mut reciter =
         CommandOptionBuilder::string("reciter", "Who recites (Mishary Alafasy if empty)");
     for (id, name) in api::RECITERS {
@@ -28,34 +29,25 @@ pub fn definition() -> ApplicationCommand {
                 .autocomplete(),
         )
         .option(reciter)
-        .build()
 }
 
-pub fn run(bot: &mut QuranBot, ctx: &Context, command: &CommandData) {
-    let range = match find::recital_range(chapters(), command.str("what").unwrap_or_default()) {
-        Ok(r) => r,
-        Err(why) => {
-            let _ = ctx.reply_ephemeral(format!("I couldn't find that: {why}."));
-            return;
-        }
-    };
-    let Some(voice_channel) = ctx.member.voice_channel.clone() else {
-        let _ = ctx.reply_ephemeral("Join a voice channel first, then use /recite.");
-        return;
-    };
+pub fn run(bot: &mut QuranBot, ctx: &Context, command: &CommandData) -> HandlerResult {
+    let range = find::recital_range(chapters(), command.str("what").unwrap_or_default())
+        .map_err(|why| format!("I couldn't find that: {why}."))?;
+    let voice_channel = ctx
+        .member
+        .voice_channel
+        .clone()
+        .ok_or("Join a voice channel first, then use /recite.")?;
     let reciter = command
         .str("reciter")
         .and_then(|r| r.parse::<u32>().ok())
         .filter(|r| api::RECITERS.iter().any(|(id, _)| id == r))
         .unwrap_or(DEFAULT_RECITER);
-    let Some(c) = chapter(range.sura) else { return };
-    let encoder = match recite::encoder() {
-        Ok(e) => e,
-        Err(why) => {
-            let _ = ctx.reply_ephemeral(format!("I can't recite now ({why})."));
-            return;
-        }
+    let Some(c) = chapter(range.sura) else {
+        return Ok(());
     };
+    let encoder = recite::encoder().map_err(|why| format!("I can't recite now ({why})."))?;
     let _ = ctx.defer(false);
     bot.stop_reciting();
     if let Err(e) = Voice::join(&voice_channel) {
@@ -69,7 +61,7 @@ pub fn run(bot: &mut QuranBot, ctx: &Context, command: &CommandData) {
             (code, _) => code.to_owned(),
         };
         let _ = ctx.edit_original(format!("I couldn't join your voice channel: {why}."));
-        return;
+        return Ok(());
     }
     let span = if range.from == 1 && range.to == c.verses_count {
         format!("{} ({})", c.name_simple, c.translated_name.name)
@@ -87,25 +79,23 @@ pub fn run(bot: &mut QuranBot, ctx: &Context, command: &CommandData) {
     if let Err(e) = opened {
         Voice::leave();
         let _ = ctx.edit_original(format!("I couldn't start the audio ({}).", e.code));
-        return;
+        return Ok(());
     }
     let mut recital = Recital::new(reciter, range, encoder);
     if let Err(why) = recital.fill() {
         zaun_bot::Audio::close(false);
         Voice::leave();
         let _ = ctx.edit_original(format!("I couldn't recite: {why}."));
-        return;
+        return Ok(());
     }
     bot.recital = Some(recital);
     let _ = ctx.edit_original(format!(
         "Reciting **{title}** in <#{voice_channel}>. `/recite-stop` stops it."
     ));
+    Ok(())
 }
 
 /// Typing a sura's name in `what` suggests the whole sura.
-pub fn autocomplete(option: &str, typed: &str) -> Vec<Choice> {
-    if option != "what" {
-        return Vec::new();
-    }
-    super::sura_choices(typed, true)
+pub fn autocomplete(_: &mut QuranBot, _: &Context, command: &CommandData) -> Vec<Choice> {
+    super::typed(command, "what").map_or_else(Vec::new, |t| super::sura_choices(t, true))
 }

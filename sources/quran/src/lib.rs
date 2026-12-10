@@ -9,8 +9,9 @@
 //!
 //! How the code is laid out (every official bot follows it):
 //!
-//! - `lib.rs` (this file): the bot's state and the [`Bot`] impl, which only hands each call to
-//!   a command or an event handler.
+//! - `lib.rs` (this file): the bot's state, the [`Bot`] impl, which hands each event and timer
+//!   to its handler, and the [`Framework`] impl, whose router (`commands/mod.rs`) sends each
+//!   command and its autocomplete to its own handler.
 //! - `commands/`: one file per slash command, holding its definition, what it does and its
 //!   autocomplete.
 //! - `events/`: the daily aya's timer, and the voice channel during a recitation.
@@ -36,6 +37,7 @@ mod store;
 mod suras;
 mod text;
 
+use zaun_bot::framework::{App, Framework, Router};
 use zaun_bot::prelude::*;
 use zaun_bot::voice::VoiceEvent;
 
@@ -59,7 +61,7 @@ impl QuranBot {
     /// # Errors
     /// Why they were not saved.
     pub fn save(&self) -> Result<(), String> {
-        store::save(store::DAILY, &self.daily)
+        store::save_daily(&self.daily)
     }
 
     /// Stops the recitation, if there is one, and leaves the voice channel. Whether there was
@@ -77,21 +79,14 @@ impl QuranBot {
 
 impl Bot for QuranBot {
     fn on_start(&mut self, _: &Config) {
-        self.daily = store::load(store::DAILY);
+        self.daily = store::load_daily();
     }
 
+    /// The commands themselves come from the router ([`App`] lists them first).
     fn commands(&mut self, _: &Config) -> Vec<ApplicationCommand> {
         // Timers do not survive a restart: set the next daily one again.
         events::timer::tick(self);
-        commands::all()
-    }
-
-    fn on_command(&mut self, ctx: Context, command: CommandData) {
-        commands::run(self, &ctx, &command);
-    }
-
-    fn on_autocomplete(&mut self, _: Context, command: CommandData) -> Vec<Choice> {
-        commands::autocomplete(&command)
+        Vec::new()
     }
 
     fn on_timer(&mut self, _id: u64, tag: String) {
@@ -103,4 +98,10 @@ impl Bot for QuranBot {
     }
 }
 
-export_bot!(QuranBot);
+impl Framework for QuranBot {
+    fn router() -> Router<Self> {
+        commands::router()
+    }
+}
+
+export_bot!(App<QuranBot>);

@@ -1,9 +1,8 @@
 //! The daily aya's timer: when it fires, today's aya is posted in the channel `/quran-daily`
 //! picked (once a day, at the hour picked), and the timer is set again for the next one.
 
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use zaun_bot::prelude::*;
+use zaun_bot::time::now_ms;
 use zaun_bot::timers;
 
 use crate::QuranBot;
@@ -33,7 +32,7 @@ pub fn tick(bot: &mut QuranBot) {
     let Some(channel) = bot.daily.channel.clone() else {
         return;
     };
-    let at = now();
+    let at = now_ms();
     let today = at / DAY_MS;
     let due = today * DAY_MS + u64::from(bot.daily.hour) * HOUR_MS;
     if at >= due && bot.daily.last_day != Some(today) {
@@ -71,11 +70,4 @@ pub fn tick(bot: &mut QuranBot) {
         Ok(id) => bot.timer = Some(id),
         Err(e) => log_info!("no daily timer: {}", e.code),
     }
-}
-
-/// Milliseconds since the epoch.
-fn now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
 }

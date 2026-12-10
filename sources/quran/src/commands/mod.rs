@@ -1,6 +1,6 @@
 //! The slash commands. Each file holds one command: its definition (`definition`), what it
-//! does (`run`) and, for the commands that suggest suras as you type, `autocomplete`. To add a
-//! command, add a file and list it in the functions below.
+//! does (`run`, or one handler per sub-command) and, for the commands that suggest suras as
+//! you type, `autocomplete`. To add a command, add a file and route it in [`router`].
 
 mod ayah;
 mod quran;
@@ -11,6 +11,7 @@ mod recite_stop;
 mod search;
 mod surah;
 
+use zaun_bot::framework::Router;
 use zaun_bot::prelude::*;
 use zaun_bot::types::OptionValue;
 
@@ -19,46 +20,31 @@ use crate::find;
 use crate::suras::chapters;
 use crate::text::Show;
 
-/// Every command the bot offers; the host shows them in the command picker.
-pub fn all() -> Vec<ApplicationCommand> {
-    vec![
-        ayah::definition(),
-        surah::definition(),
-        search::definition(),
-        random::definition(),
-        recite::definition(),
-        recite_stop::definition(),
-        quran_daily::definition(),
-        quran::definition(),
-    ]
+/// Every command the bot offers, in the order the host shows them in the command picker, each
+/// sent to its handler (and its autocomplete, for those that suggest suras).
+pub fn router() -> Router<QuranBot> {
+    Router::new()
+        .command(ayah::definition(), ayah::run)
+        .autocomplete(ayah::NAME, ayah::autocomplete)
+        .command(surah::definition(), surah::run)
+        .autocomplete(surah::NAME, surah::autocomplete)
+        .command(search::definition(), search::run)
+        .command(random::definition(), random::run)
+        .command(recite::definition(), recite::run)
+        .autocomplete(recite::NAME, recite::autocomplete)
+        .command(recite_stop::definition(), recite_stop::run)
+        .define(quran_daily::definition())
+        .on(quran_daily::CHANNEL, quran_daily::channel)
+        .on(quran_daily::OFF, quran_daily::off)
+        .on(quran_daily::SHOW, quran_daily::show)
+        .command(quran::definition(), quran::run)
 }
 
-/// Runs the command a member used.
-pub fn run(bot: &mut QuranBot, ctx: &Context, command: &CommandData) {
-    match command.name.as_str() {
-        ayah::NAME => ayah::run(ctx, command),
-        random::NAME => random::run(ctx, command),
-        search::NAME => search::run(ctx, command),
-        surah::NAME => surah::run(ctx, command),
-        recite::NAME => recite::run(bot, ctx, command),
-        recite_stop::NAME => recite_stop::run(bot, ctx),
-        quran_daily::NAME => quran_daily::run(bot, ctx, command),
-        quran::NAME => quran::run(ctx),
-        _ => {}
-    }
-}
-
-/// The suggestions for what a member is typing in a command's option.
-pub fn autocomplete(command: &CommandData) -> Vec<Choice> {
-    let Some((option, OptionValue::Text(typed))) = command.focused() else {
-        return Vec::new();
-    };
-    let typed = typed.trim();
-    match command.name.as_str() {
-        ayah::NAME => ayah::autocomplete(option, typed),
-        surah::NAME => surah::autocomplete(option, typed),
-        recite::NAME => recite::autocomplete(option, typed),
-        _ => Vec::new(),
+/// What a member is typing in `option`, trimmed; `None` while they type in another option.
+fn typed<'c>(command: &'c CommandData, option: &str) -> Option<&'c str> {
+    match command.focused() {
+        Some((name, OptionValue::Text(typed))) if name == option => Some(typed.trim()),
+        _ => None,
     }
 }
 
@@ -102,4 +88,99 @@ fn sura_choices(typed: &str, whole: bool) -> Vec<Choice> {
             text_choice(label, value)
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use zaun_bot::prelude::*;
+    use zaun_bot::types::{
+        ChoiceValue, CommandKind, OptionKind, OptionValue, ReceivedOption, Resolved,
+    };
+
+    use crate::QuranBot;
+
+    fn ctx() -> Context {
+        Context {
+            id: "I1".to_owned(),
+            bot_id: "BOT".to_owned(),
+            channel_id: "C1".to_owned(),
+            member: Member {
+                member_id: "M1".to_owned(),
+                display_name: "Sam".to_owned(),
+                role_ids: vec![],
+                joined_at: 0,
+                bot_id: None,
+                voice_channel: None,
+                status_text: None,
+                status_emoji: None,
+            },
+            app_permissions: 0,
+            locale: None,
+            message: None,
+            created_at: 0,
+        }
+    }
+
+    /// `/name` with `option` focused, holding `typed`.
+    fn typing(name: &str, option: &str, typed: &str) -> CommandData {
+        CommandData {
+            command_id: "CMD".to_owned(),
+            name: name.to_owned(),
+            kind: CommandKind::ChatInput,
+            group: None,
+            sub_command: None,
+            options: vec![ReceivedOption {
+                name: option.to_owned(),
+                kind: OptionKind::String,
+                value: OptionValue::Text(typed.to_owned()),
+                focused: true,
+            }],
+            resolved: Resolved {
+                members: vec![],
+                roles: vec![],
+                channels: vec![],
+                messages: vec![],
+                attachments: vec![],
+            },
+            target_id: None,
+        }
+    }
+
+    /// The first suggestion's value (`Some(None)`: no suggestion; `None`: no route answered).
+    fn first(name: &str, option: &str, typed: &str) -> Option<Option<String>> {
+        let choices = super::router().dispatch_autocomplete(
+            &mut QuranBot::default(),
+            &ctx(),
+            &typing(name, option, typed),
+        )?;
+        Some(choices.first().map(|c| match &c.value {
+            ChoiceValue::Text(v) => v.clone(),
+            other => format!("{other:?}"),
+        }))
+    }
+
+    #[test]
+    fn autocomplete_suggests_suras_in_each_command() {
+        let some = |v: &str| Some(Some(v.to_owned()));
+        // `/ayah`: the first aya; `/recite`: the whole sura; `/surah`: the sura. Typed text is
+        // trimmed.
+        assert_eq!(first("ayah", "reference", " al-kahf "), some("18:1"));
+        assert_eq!(first("recite", "what", "al-kahf"), some("18"));
+        assert_eq!(first("surah", "surah", "18"), some("18"));
+        // Typing ayat, or in another option: nothing.
+        assert_eq!(first("ayah", "reference", "18:"), Some(None));
+        assert_eq!(first("recite", "what", "al-kahf 1"), Some(None));
+        assert_eq!(first("ayah", "show", "al-kahf"), Some(None));
+        // Commands without autocomplete: no route.
+        assert_eq!(first("search", "words", "lord"), None);
+    }
+
+    /// The command definitions members see, as they were before the framework
+    /// (`commands.snap`): any change to a name, description, option, permission or the order
+    /// shows here.
+    #[test]
+    fn definitions_are_unchanged() {
+        let now = format!("{:#?}", super::router().commands());
+        assert_eq!(now, include_str!("commands.snap"));
+    }
 }

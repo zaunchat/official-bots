@@ -1,0 +1,408 @@
+[
+    ApplicationCommand {
+        kind: CommandKind::ChatInput,
+        name: "ayah",
+        name-localizations: [],
+        description: "An aya in Arabic, with an English translation",
+        description-localizations: [],
+        options: [
+            CommandEntry::ValueOption(
+                CommandOption {
+                    kind: OptionKind::String,
+                    name: "reference",
+                    name-localizations: [],
+                    description: "Like 2:255, 1:1-7 or al-baqara 255 (up to 10 ayat)",
+                    description-localizations: [],
+                    required: true,
+                    choices: [],
+                    channel-types: [],
+                    min-value: None,
+                    max-value: None,
+                    min-length: Some(
+                        1,
+                    ),
+                    max-length: Some(
+                        60,
+                    ),
+                    autocomplete: true,
+                },
+            ),
+            CommandEntry::ValueOption(
+                CommandOption {
+                    kind: OptionKind::String,
+                    name: "show",
+                    name-localizations: [],
+                    description: "Arabic and English (the default), or one",
+                    description-localizations: [],
+                    required: false,
+                    choices: [
+                        Choice {
+                            name: "Arabic and English",
+                            name-localizations: [],
+                            value: ChoiceValue::Text(
+                                "both",
+                            ),
+                        },
+                        Choice {
+                            name: "Arabic only",
+                            name-localizations: [],
+                            value: ChoiceValue::Text(
+                                "arabic",
+                            ),
+                        },
+                        Choice {
+                            name: "English only",
+                            name-localizations: [],
+                            value: ChoiceValue::Text(
+                                "english",
+                            ),
+                        },
+                    ],
+                    channel-types: [],
+                    min-value: None,
+                    max-value: None,
+                    min-length: None,
+                    max-length: None,
+                    autocomplete: false,
+                },
+            ),
+        ],
+        default-member-permissions: None,
+    },
+    ApplicationCommand {
+        kind: CommandKind::ChatInput,
+        name: "surah",
+        name-localizations: [],
+        description: "A sura's names, meaning, place of revelation and length",
+        description-localizations: [],
+        options: [
+            CommandEntry::ValueOption(
+                CommandOption {
+                    kind: OptionKind::String,
+                    name: "surah",
+                    name-localizations: [],
+                    description: "Its number or name, like 18 or al-kahf",
+                    description-localizations: [],
+                    required: true,
+                    choices: [],
+                    channel-types: [],
+                    min-value: None,
+                    max-value: None,
+                    min-length: Some(
+                        1,
+                    ),
+                    max-length: Some(
+                        40,
+                    ),
+                    autocomplete: true,
+                },
+            ),
+        ],
+        default-member-permissions: None,
+    },
+    ApplicationCommand {
+        kind: CommandKind::ChatInput,
+        name: "search",
+        name-localizations: [],
+        description: "Find ayat by words, in English or Arabic",
+        description-localizations: [],
+        options: [
+            CommandEntry::ValueOption(
+                CommandOption {
+                    kind: OptionKind::String,
+                    name: "words",
+                    name-localizations: [],
+                    description: "What to look for",
+                    description-localizations: [],
+                    required: true,
+                    choices: [],
+                    channel-types: [],
+                    min-value: None,
+                    max-value: None,
+                    min-length: Some(
+                        2,
+                    ),
+                    max-length: Some(
+                        100,
+                    ),
+                    autocomplete: false,
+                },
+            ),
+        ],
+        default-member-permissions: None,
+    },
+    ApplicationCommand {
+        kind: CommandKind::ChatInput,
+        name: "random",
+        name-localizations: [],
+        description: "A random aya",
+        description-localizations: [],
+        options: [
+            CommandEntry::ValueOption(
+                CommandOption {
+                    kind: OptionKind::String,
+                    name: "show",
+                    name-localizations: [],
+                    description: "Arabic and English (the default), or one",
+                    description-localizations: [],
+                    required: false,
+                    choices: [
+                        Choice {
+                            name: "Arabic and English",
+                            name-localizations: [],
+                            value: ChoiceValue::Text(
+                                "both",
+                            ),
+                        },
+                        Choice {
+                            name: "Arabic only",
+                            name-localizations: [],
+                            value: ChoiceValue::Text(
+                                "arabic",
+                            ),
+                        },
+                        Choice {
+                            name: "English only",
+                            name-localizations: [],
+                            value: ChoiceValue::Text(
+                                "english",
+                            ),
+                        },
+                    ],
+                    channel-types: [],
+                    min-value: None,
+                    max-value: None,
+                    min-length: None,
+                    max-length: None,
+                    autocomplete: false,
+                },
+            ),
+        ],
+        default-member-permissions: None,
+    },
+    ApplicationCommand {
+        kind: CommandKind::ChatInput,
+        name: "recite",
+        name-localizations: [],
+        description: "Recite a sura or ayat in your voice channel",
+        description-localizations: [],
+        options: [
+            CommandEntry::ValueOption(
+                CommandOption {
+                    kind: OptionKind::String,
+                    name: "what",
+                    name-localizations: [],
+                    description: "A sura (al-kahf, 18) or ayat (2:255, 67:1-30)",
+                    description-localizations: [],
+                    required: true,
+                    choices: [],
+                    channel-types: [],
+                    min-value: None,
+                    max-value: None,
+                    min-length: Some(
+                        1,
+                    ),
+                    max-length: Some(
+                        60,
+                    ),
+                    autocomplete: true,
+                },
+            ),
+            CommandEntry::ValueOption(
+                CommandOption {
+                    kind: OptionKind::String,
+                    name: "reciter",
+                    name-localizations: [],
+                    description: "Who recites (Mishary Alafasy if empty)",
+                    description-localizations: [],
+                    required: false,
+                    choices: [
+                        Choice {
+                            name: "Mishary Rashid Alafasy",
+                            name-localizations: [],
+                            value: ChoiceValue::Text(
+                                "7",
+                            ),
+                        },
+                        Choice {
+                            name: "AbdulBaset AbdulSamad (Murattal)",
+                            name-localizations: [],
+                            value: ChoiceValue::Text(
+                                "2",
+                            ),
+                        },
+                        Choice {
+                            name: "AbdulBaset AbdulSamad (Mujawwad)",
+                            name-localizations: [],
+                            value: ChoiceValue::Text(
+                                "1",
+                            ),
+                        },
+                        Choice {
+                            name: "Mahmoud Khalil Al-Husary",
+                            name-localizations: [],
+                            value: ChoiceValue::Text(
+                                "6",
+                            ),
+                        },
+                        Choice {
+                            name: "Mahmoud Khalil Al-Husary (Muallim)",
+                            name-localizations: [],
+                            value: ChoiceValue::Text(
+                                "12",
+                            ),
+                        },
+                        Choice {
+                            name: "Mohamed Siddiq al-Minshawi (Murattal)",
+                            name-localizations: [],
+                            value: ChoiceValue::Text(
+                                "9",
+                            ),
+                        },
+                        Choice {
+                            name: "Mohamed Siddiq al-Minshawi (Mujawwad)",
+                            name-localizations: [],
+                            value: ChoiceValue::Text(
+                                "8",
+                            ),
+                        },
+                        Choice {
+                            name: "Abdur-Rahman as-Sudais",
+                            name-localizations: [],
+                            value: ChoiceValue::Text(
+                                "3",
+                            ),
+                        },
+                        Choice {
+                            name: "Sa'ud ash-Shuraym",
+                            name-localizations: [],
+                            value: ChoiceValue::Text(
+                                "10",
+                            ),
+                        },
+                        Choice {
+                            name: "Abu Bakr al-Shatri",
+                            name-localizations: [],
+                            value: ChoiceValue::Text(
+                                "4",
+                            ),
+                        },
+                        Choice {
+                            name: "Hani ar-Rifai",
+                            name-localizations: [],
+                            value: ChoiceValue::Text(
+                                "5",
+                            ),
+                        },
+                        Choice {
+                            name: "Mohamed al-Tablawi",
+                            name-localizations: [],
+                            value: ChoiceValue::Text(
+                                "11",
+                            ),
+                        },
+                    ],
+                    channel-types: [],
+                    min-value: None,
+                    max-value: None,
+                    min-length: None,
+                    max-length: None,
+                    autocomplete: false,
+                },
+            ),
+        ],
+        default-member-permissions: None,
+    },
+    ApplicationCommand {
+        kind: CommandKind::ChatInput,
+        name: "recite-stop",
+        name-localizations: [],
+        description: "Stop reciting and leave the voice channel",
+        description-localizations: [],
+        options: [],
+        default-member-permissions: None,
+    },
+    ApplicationCommand {
+        kind: CommandKind::ChatInput,
+        name: "quran-daily",
+        name-localizations: [],
+        description: "Post an aya every day in a channel",
+        description-localizations: [],
+        options: [
+            CommandEntry::SubCommand(
+                SubCommand {
+                    name: "channel",
+                    name-localizations: [],
+                    description: "Post the daily aya in this channel",
+                    description-localizations: [],
+                    options: [
+                        CommandOption {
+                            kind: OptionKind::Channel,
+                            name: "channel",
+                            name-localizations: [],
+                            description: "Where",
+                            description-localizations: [],
+                            required: true,
+                            choices: [],
+                            channel-types: [],
+                            min-value: None,
+                            max-value: None,
+                            min-length: None,
+                            max-length: None,
+                            autocomplete: false,
+                        },
+                        CommandOption {
+                            kind: OptionKind::Integer,
+                            name: "hour",
+                            name-localizations: [],
+                            description: "At this hour, UTC (6 if empty)",
+                            description-localizations: [],
+                            required: false,
+                            choices: [],
+                            channel-types: [],
+                            min-value: Some(
+                                0.0,
+                            ),
+                            max-value: Some(
+                                23.0,
+                            ),
+                            min-length: None,
+                            max-length: None,
+                            autocomplete: false,
+                        },
+                    ],
+                },
+            ),
+            CommandEntry::SubCommand(
+                SubCommand {
+                    name: "off",
+                    name-localizations: [],
+                    description: "Stop the daily aya",
+                    description-localizations: [],
+                    options: [],
+                },
+            ),
+            CommandEntry::SubCommand(
+                SubCommand {
+                    name: "show",
+                    name-localizations: [],
+                    description: "Where and when it is posted",
+                    description-localizations: [],
+                    options: [],
+                },
+            ),
+        ],
+        default-member-permissions: Some(
+            8,
+        ),
+    },
+    ApplicationCommand {
+        kind: CommandKind::ChatInput,
+        name: "quran",
+        name-localizations: [],
+        description: "Where this bot's text, translation and audio come from",
+        description-localizations: [],
+        options: [],
+        default-member-permissions: None,
+    },
+]

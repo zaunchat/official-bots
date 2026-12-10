@@ -13,7 +13,7 @@ repository.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-zaun-bot.workspace = true
+zaun-bot = { workspace = true, features = ["json"] }
 serde.workspace = true
 serde_json.workspace = true
 # Recitations: quran.com's MP3s are decoded and re-encoded to Opus, which voice plays.
