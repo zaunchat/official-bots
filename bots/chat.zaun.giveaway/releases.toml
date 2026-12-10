@@ -14,3 +14,15 @@ key = "tvnjYamqi2Tr-91dmYhWcCvUTVbqLfjlFghyAUqDNOQ"
 source_rev = "385d65ba59fe448b0d019b0e8bfe7507cd298050"
 repo_id = 1484110932
 date = "2026-12-10"
+
+[[release]]
+version = "1.1.0"
+channel = "stable"
+url = "https://github.com/zaunchat/official-bots/releases/download/giveaway-v1.1.0/chat.zaun.giveaway-1.1.0.zbot"
+sha3 = "c1c069a3a9073e0682711b20547ca7df77a177cf9841d173823358d90ae438d0"
+header_hash = "94c6e157de4c80e0ed57f8053931a98790039377fc9e99db046df4b579003b7b"
+size = 679730
+key = "tvnjYamqi2Tr-91dmYhWcCvUTVbqLfjlFghyAUqDNOQ"
+source_rev = "642e4e883e620d180967deb962c46887f48c291f"
+repo_id = 1484110932
+date = "2026-12-10"
