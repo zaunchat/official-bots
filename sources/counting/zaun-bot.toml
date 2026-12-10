@@ -1,5 +1,5 @@
 app_id = "chat.zaun.counting"
-version = "1.2.1"
+version = "1.3.0"
 name = "Counting"
 description = "A counting channel: count up one number at a time, alone or together. Only correct numbers stay: wrong numbers and anything that is not a number are deleted and the count goes on, and the bot's own notices go after a few seconds. Every 1000th number gets a 🎉. Keeps the current count and the best. /counting status for everyone; /counting-admin for moderators."
 # Says what comes next after a wrong number (and deletes that notice again), deletes wrong
