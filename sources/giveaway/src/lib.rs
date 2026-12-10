@@ -7,14 +7,15 @@
 //!
 //! How the code is laid out (every official bot follows it):
 //!
-//! - `lib.rs` (this file): the bot's state and the [`Bot`] impl, which only hands each call to
-//!   a command, a component or an event handler.
-//! - `commands/`: the `/giveaway` command, one file per sub-command.
+//! - `lib.rs` (this file): the bot's state, its [`Bot`] impl (start and timers) and its
+//!   [`Framework`] impl, whose router (`commands::router`) hands each command, suggestion and
+//!   button to its handler.
+//! - `commands/`: the `/giveaway` command, one file per sub-command, and the router.
 //! - `components/`: the **Enter** and **Leave giveaway** buttons.
 //! - `events/`: the timers (a giveaway's end, a card's update).
 //! - `lifecycle.rs`: ending, rerolling and cancelling, with the host calls they make.
-//! - `model.rs`, `draw.rs`, `duration.rs`: a giveaway and its rules, the random draw, and
-//!   durations, with no host calls, so they are tested natively.
+//! - `model.rs`, `draw.rs`, `duration.rs`: a giveaway and its rules, the random draw (with the
+//!   SDK's [`Rng`]), and durations, with no host calls, so they are tested natively.
 //! - `render.rs`: the card and the messages.
 //! - `store.rs`: what the bot keeps in storage.
 
@@ -29,9 +30,11 @@ mod render;
 mod store;
 
 use std::collections::HashMap;
-use std::time::{SystemTime, UNIX_EPOCH};
 
+use zaun_bot::framework::{App, Framework, Router};
 use zaun_bot::prelude::*;
+/// The time now, in Unix milliseconds.
+pub(crate) use zaun_bot::time::now_ms;
 
 /// The bot's state. The host keeps one instance per community; everything about the
 /// giveaways themselves is in storage.
@@ -52,13 +55,6 @@ pub(crate) struct Card {
     pub timer: Option<u64>,
 }
 
-/// The time now, in Unix milliseconds.
-pub(crate) fn now_ms() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
-}
-
 /// The time now, in Unix seconds.
 pub(crate) fn now() -> u64 {
     now_ms() / 1000
@@ -69,25 +65,15 @@ impl Bot for Giveaways {
         lifecycle::start(self);
     }
 
-    fn commands(&mut self, _: &Config) -> Vec<ApplicationCommand> {
-        commands::all()
-    }
-
-    fn on_command(&mut self, ctx: Context, command: CommandData) {
-        commands::run(self, &ctx, &command);
-    }
-
-    fn on_autocomplete(&mut self, _: Context, command: CommandData) -> Vec<Choice> {
-        commands::autocomplete(&command)
-    }
-
-    fn on_component(&mut self, ctx: Context, component: ComponentData) {
-        components::run(self, &ctx, &component);
-    }
-
     fn on_timer(&mut self, _id: u64, tag: String) {
         events::timer::handle(self, &tag);
     }
 }
 
-export_bot!(Giveaways);
+impl Framework for Giveaways {
+    fn router() -> Router<Self> {
+        commands::router()
+    }
+}
+
+export_bot!(App<Giveaways>);

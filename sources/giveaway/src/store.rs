@@ -8,33 +8,31 @@
 //! A cancelled giveaway is deleted at once; an ended one after 7 days, or sooner when more than
 //! 10 have ended (`model::to_forget`).
 
-use serde::Serialize;
-use serde::de::DeserializeOwned;
-use zaun_bot::storage;
+use zaun_bot::kv::Store;
 
 use crate::model::{Entrants, Giveaway};
 
-const GIVEAWAY: &str = "g:";
-const ENTRANTS: &str = "e:";
 const NEXT: &str = "next";
 
-fn key(prefix: &str, number: u32) -> String {
-    format!("{prefix}{number:010}")
+/// The giveaways (`g:`), their entrants (`e:`), and keys without a prefix (`next`).
+fn giveaways() -> Store {
+    Store::new("g")
+}
+fn entrants_of() -> Store {
+    Store::new("e")
+}
+fn root() -> Store {
+    Store::new("")
 }
 
-fn read<T: DeserializeOwned>(key: &str) -> Option<T> {
-    let bytes = storage::get(key).ok()??;
-    serde_json::from_slice(&bytes).ok()
-}
-
-fn write<T: Serialize>(key: &str, value: &T) -> Result<(), String> {
-    let bytes = serde_json::to_vec(value).map_err(|e| e.to_string())?;
-    storage::set(key, &bytes).map_err(|e| e.code)
+/// A giveaway's number as a key, zero-padded so keys list in order.
+fn key(number: u32) -> String {
+    format!("{number:010}")
 }
 
 /// Giveaway `number`; none when it is gone or unreadable.
 pub fn load(number: u32) -> Option<Giveaway> {
-    read(&key(GIVEAWAY, number))
+    giveaways().load(&key(number)).ok().flatten()
 }
 
 /// Writes `giveaway`.
@@ -42,12 +40,16 @@ pub fn load(number: u32) -> Option<Giveaway> {
 /// # Errors
 /// The host's error code (`QUOTA_EXCEEDED`, `NOT_GRANTED`…), for the log.
 pub fn save(giveaway: &Giveaway) -> Result<(), String> {
-    write(&key(GIVEAWAY, giveaway.number), giveaway)
+    giveaways()
+        .save(&key(giveaway.number), giveaway)
+        .map_err(|e| e.code)
 }
 
-/// Who entered giveaway `number` (nobody when none are stored).
+/// Who entered giveaway `number` (nobody when none are stored, or unreadable).
 pub fn entrants(number: u32) -> Entrants {
-    read(&key(ENTRANTS, number)).unwrap_or_default()
+    entrants_of()
+        .load_or_default(&key(number))
+        .unwrap_or_default()
 }
 
 /// Writes who entered giveaway `number`.
@@ -55,13 +57,15 @@ pub fn entrants(number: u32) -> Entrants {
 /// # Errors
 /// The host's error code, for the log.
 pub fn save_entrants(number: u32, entrants: &Entrants) -> Result<(), String> {
-    write(&key(ENTRANTS, number), entrants)
+    entrants_of()
+        .save(&key(number), entrants)
+        .map_err(|e| e.code)
 }
 
 /// Deletes giveaway `number` and its entrants.
 pub fn delete(number: u32) {
-    let _ = storage::delete(&key(GIVEAWAY, number));
-    let _ = storage::delete(&key(ENTRANTS, number));
+    let _ = giveaways().delete(&key(number));
+    let _ = entrants_of().delete(&key(number));
 }
 
 /// Takes the next giveaway number.
@@ -69,23 +73,59 @@ pub fn delete(number: u32) {
 /// # Errors
 /// The host's error code, when the counter can't be written.
 pub fn next_number() -> Result<u32, String> {
-    let n: u32 = read(NEXT).unwrap_or(1).max(1);
-    write(NEXT, &(n.saturating_add(1)))?;
+    let n = root()
+        .load_or_default::<u32>(NEXT)
+        .unwrap_or_default()
+        .max(1);
+    root()
+        .save(NEXT, &n.saturating_add(1))
+        .map_err(|e| e.code)?;
     Ok(n)
 }
 
-/// Every stored giveaway, oldest first.
+/// Every stored giveaway, oldest first (none when the host won't list them).
 pub fn all() -> Vec<Giveaway> {
-    let mut list = Vec::new();
-    let mut after: Option<String> = None;
-    while let Ok(page) = storage::list_keys(GIVEAWAY, after.as_deref(), 200) {
-        let done = page.len() < 200;
-        after = page.last().cloned();
-        list.extend(page.iter().filter_map(|k| read::<Giveaway>(k)));
-        // Far more than the limits allow (20 running, 10 ended): stop rather than loop.
-        if done || list.len() >= 1000 {
-            break;
-        }
+    let store = giveaways();
+    let keys = store.keys().unwrap_or_default();
+    keys.iter()
+        .filter_map(|k| store.load(k).ok().flatten())
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+    use super::*;
+    use zaun_bot::kv::Memory;
+
+    #[test]
+    fn keys_are_those_stored_before() {
+        assert_eq!(giveaways().key(&key(7)), "g:0000000007");
+        assert_eq!(entrants_of().key(&key(7)), "e:0000000007");
+        assert_eq!(root().key(NEXT), "next");
     }
-    list
+
+    #[test]
+    fn values_stored_before_still_read() {
+        let memory = Memory::new();
+        let raw = Store::with_backend("", memory.clone());
+        // As 1.0.0 wrote them: plain JSON under the full keys.
+        raw.set("next", b"5").unwrap();
+        raw.set("e:0000000007", br#"{"m1":"Ana","m2":"Bo"}"#)
+            .unwrap();
+        raw.set("g:0000000007", b"not json").unwrap();
+        let next: u32 = raw.load_or_default(NEXT).unwrap();
+        assert_eq!(next, 5);
+        let e: Entrants = Store::with_backend("e", memory.clone())
+            .load_or_default(&key(7))
+            .unwrap();
+        assert_eq!(e.0.len(), 2);
+        let g = Store::with_backend("g", memory.clone());
+        assert_eq!(g.keys().unwrap(), ["0000000007"]);
+        // Unreadable stays "none", as before.
+        assert!(g.load::<Giveaway>(&key(7)).ok().flatten().is_none());
+        // And what is written now is what 1.0.0 wrote.
+        raw.save(NEXT, &6u32).unwrap();
+        assert_eq!(raw.get(NEXT).unwrap().unwrap(), b"6");
+    }
 }

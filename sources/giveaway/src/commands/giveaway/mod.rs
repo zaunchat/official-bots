@@ -4,21 +4,19 @@
 //! role in the bot's command permissions. Entering is the card's button, for everyone who can
 //! see it. The answers are shown only to whoever asked; the card and the winners are public.
 
-mod cancel;
-mod end;
-mod list;
-mod reroll;
-mod start;
+pub mod cancel;
+pub mod end;
+pub mod list;
+pub mod reroll;
+pub mod start;
 
 use zaun_bot::prelude::*;
-use zaun_bot::types::OptionKind;
+use zaun_bot::text::truncate;
 
 use crate::model::{MAX_PRIZE_CHARS, MAX_WINNERS};
 use crate::{Giveaways, now, render, store};
 
 pub const NAME: &str = "giveaway";
-/// `MANAGE_COMMUNITY`: who runs giveaways.
-const MANAGE_COMMUNITY: u64 = 1 << 3;
 
 /// The `id` option: a giveaway's number, with suggestions.
 fn id_option(what: &str) -> CommandOptionBuilder {
@@ -28,10 +26,10 @@ fn id_option(what: &str) -> CommandOptionBuilder {
         .autocomplete()
 }
 
-pub fn definition() -> ApplicationCommand {
+pub fn definition() -> SlashCommand {
     let prize_max = u16::try_from(MAX_PRIZE_CHARS).unwrap_or(200);
     SlashCommand::new(NAME, "Run giveaways")
-        .default_member_permissions(MANAGE_COMMUNITY)
+        .needs(Permissions::MANAGE_COMMUNITY)
         .sub_command(
             SubCommand::new("start", "Start a giveaway with an Enter button")
                 .option(
@@ -52,18 +50,15 @@ pub fn definition() -> ApplicationCommand {
                         .required()
                         .range(1.0, f64::from(MAX_WINNERS)),
                 )
-                .option(CommandOptionBuilder::new(
-                    OptionKind::Channel,
+                .option(CommandOptionBuilder::channel(
                     "channel",
                     "Where to post it (this channel if empty)",
                 ))
-                .option(CommandOptionBuilder::new(
-                    OptionKind::Role,
+                .option(CommandOptionBuilder::role(
                     "role",
                     "Only members with this role may enter",
                 ))
-                .option(CommandOptionBuilder::new(
-                    OptionKind::Boolean,
+                .option(CommandOptionBuilder::boolean(
                     "host-can-win",
                     "Whether you may enter it yourself (yes if empty)",
                 )),
@@ -88,27 +83,15 @@ pub fn definition() -> ApplicationCommand {
             "list",
             "The giveaways running and recently ended",
         ))
-        .build()
-}
-
-pub fn run(bot: &mut Giveaways, ctx: &Context, command: &CommandData) {
-    match command.sub_command.as_deref().unwrap_or_default() {
-        "start" => start::run(bot, ctx, command),
-        "end" => end::run(bot, ctx, command),
-        "reroll" => reroll::run(ctx, command),
-        "cancel" => cancel::run(bot, ctx, command),
-        "list" => list::run(ctx),
-        _ => {}
-    }
 }
 
 /// The `id` the member gave, as a giveaway number.
 fn number(command: &CommandData) -> Option<u32> {
-    command.int("id").and_then(|n| u32::try_from(n).ok())
+    command.get("id")
 }
 
 /// Suggestions for `id`: the running giveaways (for `reroll`, the ended ones), newest first.
-pub fn autocomplete(command: &CommandData) -> Vec<Choice> {
+pub fn autocomplete(_: &mut Giveaways, _: &Context, command: &CommandData) -> Vec<Choice> {
     let ended = command.sub_command.as_deref() == Some("reroll");
     let t = now();
     store::all()
@@ -117,20 +100,11 @@ pub fn autocomplete(command: &CommandData) -> Vec<Choice> {
         .filter(|g| g.is_running() != ended)
         .take(25)
         .map(|g| Choice {
-            name: clip(&render::line(g, t), 100),
+            name: truncate(&render::line(g, t), 100),
             name_localizations: Vec::new(),
             value: ChoiceValue::Integer(i64::from(g.number)),
         })
         .collect()
-}
-
-/// Shortens text for a suggestion.
-fn clip(text: &str, max: usize) -> String {
-    if text.chars().count() <= max {
-        text.to_owned()
-    } else {
-        format!("{}…", text.chars().take(max - 1).collect::<String>())
-    }
 }
 
 #[cfg(test)]
@@ -139,8 +113,8 @@ mod tests {
 
     #[test]
     fn suggestions_fit() {
-        assert_eq!(clip("short", 100), "short");
-        let long = clip(&"x".repeat(150), 100);
+        assert_eq!(truncate("short", 100), "short");
+        let long = truncate(&"x".repeat(150), 100);
         assert_eq!(long.chars().count(), 100);
         assert!(long.ends_with('…'));
     }

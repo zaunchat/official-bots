@@ -3,28 +3,30 @@
 //! giveaway asks for one). The answer, only for them, has a button to leave again. The card's
 //! count follows within a few seconds.
 
+use zaun_bot::custom_id::Args;
+use zaun_bot::framework::{HandlerResult, ensure};
 use zaun_bot::prelude::*;
 
 use crate::model::{Entered, Member};
 use crate::{Giveaways, lifecycle, now, render, store};
 
-/// What the button's `custom_id` starts with.
-pub const PREFIX: &str = "e:";
+/// The button's name, before the `:` of its `custom_id`.
+pub const NAME: &str = "e";
 
 /// The `custom_id` of giveaway `number`'s **Enter** button.
 pub fn custom_id(number: u32) -> String {
-    format!("{PREFIX}{number}")
+    format!("{NAME}:{number}")
 }
 
-pub fn run(bot: &mut Giveaways, ctx: &Context, number: u32) {
-    let Some(mut g) = store::load(number) else {
-        let _ = ctx.reply_ephemeral("This giveaway is over.");
-        return;
+pub fn run(bot: &mut Giveaways, ctx: &Context, _: &ComponentData, args: Args<'_>) -> HandlerResult {
+    let Some(number) = super::number(args) else {
+        return Ok(());
     };
-    if g.is_running() && now() >= g.ends_at {
-        let _ = ctx.reply_ephemeral("This giveaway is ending: the winners are being drawn.");
-        return;
-    }
+    let mut g = store::load(number).ok_or("This giveaway is over.")?;
+    ensure(
+        !(g.is_running() && now() >= g.ends_at),
+        "This giveaway is ending: the winners are being drawn.",
+    )?;
     let mut entrants = store::entrants(number);
     let member = Member {
         id: &ctx.member.member_id,
@@ -32,25 +34,20 @@ pub fn run(bot: &mut Giveaways, ctx: &Context, number: u32) {
         roles: &ctx.member.role_ids,
         is_bot: ctx.member.bot_id.is_some(),
     };
-    match g.enter(&mut entrants, &member) {
-        Err(why) => {
-            let _ = ctx.reply_ephemeral(why.say());
-        }
-        Ok(Entered::Already) => {
+    match g.enter(&mut entrants, &member).map_err(|why| why.say())? {
+        Entered::Already => {
             let _ = ctx.reply(render::entered(&g, true));
         }
-        Ok(Entered::New) => {
+        Entered::New => {
             let saved = store::save_entrants(number, &entrants).and_then(|()| store::save(&g));
-            if let Err(code) = saved {
+            saved.map_err(|code| {
                 log_info!("entry in #{number} not saved: {code}");
-                let _ = ctx.reply_ephemeral(
-                    "I couldn't record your entry (my storage is full). Try again later, or \
-                     tell whoever runs the giveaway.",
-                );
-                return;
-            }
+                "I couldn't record your entry (my storage is full). Try again later, or tell \
+                 whoever runs the giveaway."
+            })?;
             let _ = ctx.reply(render::entered(&g, false));
             lifecycle::touch_card(bot, number);
         }
     }
+    Ok(())
 }

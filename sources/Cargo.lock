@@ -64,7 +64,6 @@ dependencies = [
 name = "giveaway"
 version = "1.0.0"
 dependencies = [
- "getrandom",
  "serde",
  "serde_json",
  "zaun-bot 0.6.0 (git+https://github.com/zaunchat/zaun-bot?rev=de85132084828ad1b94226942af1fae998740600)",

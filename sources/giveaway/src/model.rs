@@ -8,7 +8,9 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::draw::{self, Random};
+use zaun_bot::Rng;
+
+use crate::draw;
 
 /// The most winners a giveaway may have.
 pub const MAX_WINNERS: u8 = 20;
@@ -203,11 +205,11 @@ impl Giveaway {
 
     /// Ends it at `now`: draws [`Giveaway::winners`] among the entrants that `eligible` accepts.
     /// Does nothing (and draws nobody) when it has ended already.
-    pub fn end<R: Random>(
+    pub fn end(
         &mut self,
         entrants: &Entrants,
         now: u64,
-        rng: &mut R,
+        rng: &mut Rng,
         eligible: impl FnMut(&str) -> bool,
     ) -> Outcome {
         if !self.is_running() {
@@ -227,11 +229,11 @@ impl Giveaway {
     ///
     /// # Errors
     /// [`Refusal::Closed`] turned around: a running giveaway can't be rerolled.
-    pub fn reroll<R: Random>(
+    pub fn reroll(
         &mut self,
         entrants: &Entrants,
         count: usize,
-        rng: &mut R,
+        rng: &mut Rng,
         eligible: impl FnMut(&str) -> bool,
     ) -> Result<Outcome, Refusal> {
         if self.is_running() {
@@ -244,11 +246,11 @@ impl Giveaway {
         Ok(outcome)
     }
 
-    fn draw<R: Random>(
+    fn draw(
         &self,
         entrants: &Entrants,
         count: usize,
-        rng: &mut R,
+        rng: &mut Rng,
         mut eligible: impl FnMut(&str) -> bool,
     ) -> Outcome {
         if entrants.0.is_empty() {
@@ -330,7 +332,6 @@ pub fn prize(text: &str) -> Result<String, String> {
 mod tests {
     #![allow(clippy::unwrap_used)]
     use super::*;
-    use crate::draw::SplitMix64;
 
     fn giveaway() -> Giveaway {
         Giveaway {
@@ -398,7 +399,7 @@ mod tests {
         // Even if they got in somehow, they are never drawn.
         e.0.insert("host".to_owned(), "Hana".to_owned());
         e.0.insert("a".to_owned(), "A".to_owned());
-        let outcome = g.end(&e, 5000, &mut SplitMix64::new(1), |_| true);
+        let outcome = g.end(&e, 5000, &mut Rng::seeded(1), |_| true);
         assert_eq!(outcome, Outcome::Won(vec!["a".to_owned()]));
     }
 
@@ -433,7 +434,7 @@ mod tests {
     fn ending_draws_once_and_closes_entries() {
         let (mut g, mut e) = (giveaway(), Entrants::default());
         fill(&mut g, &mut e, 10);
-        let outcome = g.end(&e, 5000, &mut SplitMix64::new(3), |_| true);
+        let outcome = g.end(&e, 5000, &mut Rng::seeded(3), |_| true);
         let Outcome::Won(won) = outcome else {
             panic!("expected winners");
         };
@@ -444,7 +445,7 @@ mod tests {
         assert_eq!(g.ended_at, Some(5000));
         // Ending again draws nobody and changes nothing.
         assert_eq!(
-            g.end(&e, 6000, &mut SplitMix64::new(4), |_| true),
+            g.end(&e, 6000, &mut Rng::seeded(4), |_| true),
             Outcome::Won(vec![])
         );
         assert_eq!(g.drawn, won);
@@ -457,13 +458,13 @@ mod tests {
     fn ending_with_nobody_or_nobody_eligible() {
         let (mut g, e) = (giveaway(), Entrants::default());
         assert_eq!(
-            g.end(&e, 5000, &mut SplitMix64::new(1), |_| true),
+            g.end(&e, 5000, &mut Rng::seeded(1), |_| true),
             Outcome::NoEntries
         );
         let (mut g, mut e) = (giveaway(), Entrants::default());
         fill(&mut g, &mut e, 3);
         assert_eq!(
-            g.end(&e, 5000, &mut SplitMix64::new(1), |_| false),
+            g.end(&e, 5000, &mut Rng::seeded(1), |_| false),
             Outcome::NoneEligible
         );
         assert!(g.drawn.is_empty());
@@ -473,7 +474,7 @@ mod tests {
     fn rerolls_draw_only_those_who_have_not_won() {
         let (mut g, mut e) = (giveaway(), Entrants::default());
         fill(&mut g, &mut e, 5);
-        let mut rng = SplitMix64::new(11);
+        let mut rng = Rng::seeded(11);
         assert_eq!(g.reroll(&e, 1, &mut rng, |_| true), Err(Refusal::Closed));
         g.end(&e, 5000, &mut rng, |_| true);
         let Ok(Outcome::Won(first)) = g.reroll(&e, 2, &mut rng, |_| true) else {
@@ -544,7 +545,7 @@ mod tests {
         fill(&mut g, &mut e, 4);
         g.role = Some("r".to_owned());
         g.role_name = Some("Members".to_owned());
-        g.end(&e, 5000, &mut SplitMix64::new(5), |_| true);
+        g.end(&e, 5000, &mut Rng::seeded(5), |_| true);
         let back: Giveaway = serde_json::from_slice(&serde_json::to_vec(&g).unwrap()).unwrap();
         assert_eq!(back, g);
         let back: Entrants = serde_json::from_slice(&serde_json::to_vec(&e).unwrap()).unwrap();

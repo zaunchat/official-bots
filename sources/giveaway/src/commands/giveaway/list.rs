@@ -1,11 +1,12 @@
 //! `/giveaway list`: the giveaways running in this community, and those that ended in the last
 //! 7 days (which can still be rerolled), with their numbers.
 
+use zaun_bot::framework::HandlerResult;
 use zaun_bot::prelude::*;
 
-use crate::{now, render, store};
+use crate::{Giveaways, now, render, store};
 
-pub fn run(ctx: &Context) {
+pub fn run(_: &mut Giveaways, ctx: &Context, _: &CommandData) -> HandlerResult {
     let all = store::all();
     let t = now();
     let running: Vec<String> = all
@@ -21,7 +22,7 @@ pub fn run(ctx: &Context) {
         .collect();
     if running.is_empty() && ended.is_empty() {
         let _ = ctx.reply_ephemeral("No giveaways right now. Start one with `/giveaway start`.");
-        return;
+        return Ok(());
     }
     let mut text = String::new();
     if running.is_empty() {
@@ -36,4 +37,5 @@ pub fn run(ctx: &Context) {
         ));
     }
     let _ = ctx.reply_ephemeral(text);
+    Ok(())
 }

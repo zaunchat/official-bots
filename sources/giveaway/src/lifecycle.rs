@@ -5,7 +5,6 @@
 use zaun_bot::prelude::*;
 use zaun_bot::{community, messages, timers};
 
-use crate::draw::HostRandom;
 use crate::model::{self, Giveaway, Outcome, Refresh};
 use crate::{Giveaways, now, now_ms, render, store};
 
@@ -119,7 +118,7 @@ pub fn finish(bot: &mut Giveaways, number: u32) -> Option<(Giveaway, Outcome)> {
     disarm(bot, number);
     let mut g = store::load(number).filter(Giveaway::is_running)?;
     let entrants = store::entrants(number);
-    let outcome = g.end(&entrants, now(), &mut HostRandom, still_eligible(&g));
+    let outcome = g.end(&entrants, now(), &mut Rng::new(), still_eligible(&g));
     if let Err(code) = store::save(&g) {
         // Announced anyway: the draw happened. A restart would draw again, which is the lesser
         // harm than never ending.
@@ -144,7 +143,7 @@ pub fn reroll(number: u32, count: usize) -> Result<(Giveaway, Vec<String>), Stri
     }
     let entrants = store::entrants(number);
     let eligible = still_eligible(&g);
-    match g.reroll(&entrants, count, &mut HostRandom, eligible) {
+    match g.reroll(&entrants, count, &mut Rng::new(), eligible) {
         Ok(Outcome::Won(won)) => {
             if let Err(code) = store::save(&g) {
                 log_info!("reroll of #{number} not saved: {code}");

@@ -2,6 +2,7 @@
 //! announcements of its winners, and the answers members read.
 
 use zaun_bot::prelude::*;
+use zaun_bot::text::plural;
 
 use crate::components::{enter, leave};
 use crate::duration;
@@ -13,20 +14,12 @@ const OVER_COLOR: u32 = 0x868e96;
 
 /// `1 entry`, `3 entries`.
 fn entries(n: usize) -> String {
-    if n == 1 {
-        "1 entry".to_owned()
-    } else {
-        format!("{n} entries")
-    }
+    plural(n, "entry", "entries")
 }
 
 /// `1 winner`, `3 winners`.
 pub fn winners(n: usize) -> String {
-    if n == 1 {
-        "1 winner".to_owned()
-    } else {
-        format!("{n} winners")
-    }
+    plural(n, "winner", "winners")
 }
 
 /// The names of `ids`, as they entered (or a mention, for one not in `entrants`).
