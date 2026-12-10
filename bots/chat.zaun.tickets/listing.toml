@@ -2,7 +2,7 @@
 # Format: https://github.com/zaunchat/zaun-registry/blob/main/schemas/listing.schema.json
 
 publisher = "zaun"
-summary = "Support tickets: members open one from a button and talk with your staff privately, by direct message, relayed to a staff channel."
+summary = "Support tickets as on Discord: a panel button opens a private channel per ticket with your staff. Claim, close, reopen, transcripts."
 categories = ["community", "moderation", "utility"]
 tags = ["tickets", "support", "helpdesk", "modmail", "staff"]
 license = "MIT OR Apache-2.0"
@@ -17,18 +17,23 @@ support = "https://github.com/zaunchat/official-bots/issues"
 
 [[commands]]
 name = "tickets"
-description = "Set up tickets: staff channel, staff role, log, limit, categories, and the Open a ticket panel."
+description = "Set up tickets: kinds with their category and staff role, the log, naming, limit and the panel."
 
 [[commands]]
 name = "ticket"
-description = "Close your ticket; staff also claim, add or remove members, answer and list tickets."
+description = "Open or close a ticket; staff also claim, add or remove members, rename, reopen and delete."
 
 [why]
-VIEW_CHANNEL = "To see the staff channel, the log channel and the panel's channel."
-SEND_MESSAGES = "To post the panel, the tickets' cards and the members' messages in the staff channel, and the log."
-EMBED_LINKS = "The panel, the cards and the log entries are embeds."
-ATTACH_FILES = "A closed ticket's transcript is posted in the log channel as a text file."
-ADD_REACTIONS = "A 📨 on a message once it has been passed on to the other side."
-dms = "Each ticket is a direct message between the member and the bot. Members who turned off messages from bots can't open one."
-attachments = "To upload the transcript file when a ticket closes."
-storage_bytes = "Keeps the settings and the open tickets with their conversation. A ticket's data is deleted when it closes."
+VIEW_CHANNEL = "To see the ticket channels, the panel's channel and the log channel."
+SEND_MESSAGES = "To post the panel, each ticket's welcome and notices, and the log."
+EMBED_LINKS = "The panel, the ticket messages and the log entries are embeds."
+ATTACH_FILES = "A ticket's transcript is a file, in the log channel (and to the opener when you want)."
+ADD_REACTIONS = "A bot can let members into a channel only with permissions it holds itself, and a ticket's members may react there."
+READ_MESSAGE_HISTORY = "The transcript reads the ticket channel's messages."
+MANAGE_CHANNELS = "Makes each ticket's channel (and the tickets category), renames it when it closes, and deletes it at the end."
+MANAGE_ROLES = "Lets each ticket's members into its channel, and takes their writing away when it closes (permission overrides)."
+message_content = "The transcript keeps what was written in the ticket channel."
+dms = "Sends the opener the transcript when you turn it on, and told 1.0's ticket members their tickets closed in the move to channels."
+attachments = "To upload the transcript file."
+timers = "To delete a ticket's channel a few seconds after the staff press Delete."
+storage_bytes = "Keeps the settings and the tickets whose channel exists, not their conversation."
