@@ -15,10 +15,10 @@ rust-version = "1.95"
 repository = "https://github.com/zaunchat/official-bots"
 
 [workspace.dependencies]
-# The bot SDK, pinned to a commit of zaun-bot's main branch: the helpers and the framework
-# (de85132, zaun:bot@0.6.0), before main moved to zaun:bot@1.0.0. Switch to zaun-bot 0.7.0 once
-# it is released only together with the move to zaun:bot@1.0.0 (zaun-host 0.9.0 or newer).
-zaun-bot = { git = "https://github.com/zaunchat/zaun-bot", rev = "de85132084828ad1b94226942af1fae998740600" }
+# The bot SDK: zaun-bot 0.7.0 (zaun:bot 1.1, the helpers and the framework), by its release tag
+# (it is not on crates.io). zbot packs each bot for the oldest 1.x world its imports need, so a
+# bot built here needs zaun-host 0.9.0 (zaun:bot 1.0) or 0.10.0 (1.1).
+zaun-bot = { git = "https://github.com/zaunchat/zaun-bot", tag = "v0.7.0" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 

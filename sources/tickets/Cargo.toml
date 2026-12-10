@@ -13,9 +13,7 @@ repository.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-# zaun:bot 1.0 (channels and their overrides), ahead of the workspace's 0.5.0 pin: a
-# commit of zaun-bot's main. Tickets 2.0 needs a zaun-host that runs zaun:bot 1.0.
-zaun-bot = { git = "https://github.com/zaunchat/zaun-bot", rev = "ee900ae2fa5b496f0cdcca74ff15fea0d5a3795c", features = ["json"] }
+zaun-bot = { workspace = true, features = ["json"] }
 serde.workspace = true
 
 [dev-dependencies]

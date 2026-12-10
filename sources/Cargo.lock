@@ -20,14 +20,14 @@ version = "1.0.0"
 dependencies = [
  "serde",
  "serde_json",
- "zaun-bot 0.6.0 (git+https://github.com/zaunchat/zaun-bot?rev=de85132084828ad1b94226942af1fae998740600)",
+ "zaun-bot",
 ]
 
 [[package]]
 name = "dice"
 version = "1.0.0"
 dependencies = [
- "zaun-bot 0.6.0 (git+https://github.com/zaunchat/zaun-bot?rev=de85132084828ad1b94226942af1fae998740600)",
+ "zaun-bot",
 ]
 
 [[package]]
@@ -48,7 +48,7 @@ version = "1.0.0"
 dependencies = [
  "serde",
  "serde_json",
- "zaun-bot 0.6.0 (git+https://github.com/zaunchat/zaun-bot?rev=de85132084828ad1b94226942af1fae998740600)",
+ "zaun-bot",
 ]
 
 [[package]]
@@ -125,7 +125,7 @@ version = "1.0.0"
 dependencies = [
  "serde",
  "serde_json",
- "zaun-bot 0.6.0 (git+https://github.com/zaunchat/zaun-bot?rev=de85132084828ad1b94226942af1fae998740600)",
+ "zaun-bot",
 ]
 
 [[package]]
@@ -155,7 +155,7 @@ version = "1.0.0"
 dependencies = [
  "serde",
  "serde_json",
- "zaun-bot 0.6.0 (git+https://github.com/zaunchat/zaun-bot?rev=de85132084828ad1b94226942af1fae998740600)",
+ "zaun-bot",
 ]
 
 [[package]]
@@ -194,7 +194,7 @@ dependencies = [
  "opus-pure",
  "serde",
  "serde_json",
- "zaun-bot 0.6.0 (git+https://github.com/zaunchat/zaun-bot?rev=de85132084828ad1b94226942af1fae998740600)",
+ "zaun-bot",
 ]
 
 [[package]]
@@ -202,7 +202,7 @@ name = "reminders"
 version = "1.0.0"
 dependencies = [
  "serde",
- "zaun-bot 0.6.0 (git+https://github.com/zaunchat/zaun-bot?rev=de85132084828ad1b94226942af1fae998740600)",
+ "zaun-bot",
 ]
 
 [[package]]
@@ -282,7 +282,7 @@ version = "1.0.0"
 dependencies = [
  "serde",
  "serde_json",
- "zaun-bot 0.6.0 (git+https://github.com/zaunchat/zaun-bot?rev=ee900ae2fa5b496f0cdcca74ff15fea0d5a3795c)",
+ "zaun-bot",
 ]
 
 [[package]]
@@ -337,7 +337,7 @@ version = "1.0.0"
 dependencies = [
  "serde",
  "serde_json",
- "zaun-bot 0.6.0 (git+https://github.com/zaunchat/zaun-bot?rev=de85132084828ad1b94226942af1fae998740600)",
+ "zaun-bot",
 ]
 
 [[package]]
@@ -433,18 +433,8 @@ dependencies = [
 
 [[package]]
 name = "zaun-bot"
-version = "0.6.0"
-source = "git+https://github.com/zaunchat/zaun-bot?rev=de85132084828ad1b94226942af1fae998740600#de85132084828ad1b94226942af1fae998740600"
-dependencies = [
- "serde",
- "serde_json",
- "wit-bindgen",
-]
-
-[[package]]
-name = "zaun-bot"
-version = "0.6.0"
-source = "git+https://github.com/zaunchat/zaun-bot?rev=ee900ae2fa5b496f0cdcca74ff15fea0d5a3795c#ee900ae2fa5b496f0cdcca74ff15fea0d5a3795c"
+version = "0.7.0"
+source = "git+https://github.com/zaunchat/zaun-bot?tag=v0.7.0#2c555e91e13ceb2741e6f241051e97fbf5a23cf6"
 dependencies = [
  "serde",
  "serde_json",
