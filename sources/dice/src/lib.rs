@@ -3,29 +3,30 @@
 //!
 //! How the code is laid out (every official bot follows it):
 //!
-//! - `lib.rs` (this file): the bot and the [`Bot`] impl, which only hands each command to its
-//!   file.
-//! - `commands/`: one file per slash command, holding its definition and what it does.
-//! - `roll.rs`: dice notation, picks and ranges, with no host calls, so they are tested
-//!   natively.
+//! - `lib.rs` (this file): the bot, and its [`Framework`] impl, which hands each command to
+//!   its file through the router.
+//! - `commands/`: one file per slash command, holding its definition and what it does;
+//!   `commands/mod.rs` builds the router.
+//! - `roll.rs`: dice notation, with no host calls, so it is tested natively. Random numbers,
+//!   picks and ranges come from the SDK's [`Rng`].
 
 mod commands;
 pub mod roll;
 
+use zaun_bot::framework::{App, Framework, Router};
 use zaun_bot::prelude::*;
 
 /// The bot. It keeps nothing between commands, so it has no state.
 #[derive(Default)]
 pub(crate) struct Dice;
 
-impl Bot for Dice {
-    fn commands(&mut self, _: &Config) -> Vec<ApplicationCommand> {
-        commands::all()
-    }
+/// Dice reacts to nothing but its commands, which the router answers.
+impl Bot for Dice {}
 
-    fn on_command(&mut self, ctx: Context, command: CommandData) {
-        commands::run(&ctx, &command);
+impl Framework for Dice {
+    fn router() -> Router<Self> {
+        commands::router()
     }
 }
 
-export_bot!(Dice);
+export_bot!(App<Dice>);

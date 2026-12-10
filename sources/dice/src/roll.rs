@@ -1,4 +1,7 @@
-//! Dice notation, picks and ranges, with the random source passed in so tests can fix it.
+//! Dice notation: reading it and rolling it, with the random numbers passed in (a seeded
+//! [`Rng`] in tests) so results can be checked.
+
+use zaun_bot::Rng;
 
 /// The most dice one roll may throw, over all terms.
 pub const MAX_DICE: u32 = 100;
@@ -8,23 +11,6 @@ pub const MAX_SIDES: u32 = 1000;
 pub const MAX_MODIFIER: i64 = 10_000;
 /// Rolls shown one by one; above this only the total is shown.
 const SHOW_ROLLS: usize = 20;
-
-/// A source of uniform random `u64`s.
-pub trait Random {
-    /// The next random number.
-    fn next_u64(&mut self) -> u64;
-
-    /// A uniform number in `0..n` (`n > 0`), without modulo bias.
-    fn below(&mut self, n: u64) -> u64 {
-        let zone = u64::MAX - u64::MAX % n;
-        loop {
-            let x = self.next_u64();
-            if x < zone {
-                return x % n;
-            }
-        }
-    }
-}
 
 /// One term of a roll: `NdM` (negative when subtracted) or a flat number.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -123,7 +109,7 @@ pub fn parse(text: &str) -> Result<Vec<Term>, String> {
 }
 
 /// Rolls `terms` and returns the total and a line showing the work.
-pub fn roll(terms: &[Term], rng: &mut impl Random) -> (i64, String) {
+pub fn roll(terms: &[Term], rng: &mut Rng) -> (i64, String) {
     let mut total = 0i64;
     let mut parts = Vec::new();
     let mut shown = 0usize;
@@ -189,42 +175,18 @@ pub fn roll(terms: &[Term], rng: &mut impl Random) -> (i64, String) {
     (total, work)
 }
 
-/// Splits a list typed as `a, b, c` or `a | b | c` (or `;`), dropping empty items.
-pub fn split_list(text: &str) -> Vec<String> {
-    let sep: &[char] = if text.contains(['|', ';']) {
-        &['|', ';']
-    } else {
-        &[',']
-    };
-    text.split(sep)
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(str::to_owned)
-        .collect()
-}
-
-/// A uniform number in `min..=max` (either order).
-pub fn between(min: i64, max: i64, rng: &mut impl Random) -> i64 {
-    let (lo, hi) = if min <= max { (min, max) } else { (max, min) };
-    let span = hi.wrapping_sub(lo) as u64;
-    if span == u64::MAX {
-        return rng.next_u64() as i64;
-    }
-    lo.wrapping_add(rng.below(span + 1) as i64)
-}
-
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
     use super::*;
 
-    /// Counts up from a start value, so results are predictable.
-    struct Seq(u64);
-    impl Random for Seq {
-        fn next_u64(&mut self) -> u64 {
-            self.0 += 1;
-            self.0 - 1
-        }
+    /// The faces `dice` (`(count, sides)` each) show for `seed`, drawn as [`roll`] draws them.
+    fn faces(seed: u64, dice: &[(u32, u32)]) -> Vec<u64> {
+        let mut rng = Rng::seeded(seed);
+        dice.iter()
+            .flat_map(|&(count, sides)| vec![sides; count as usize])
+            .map(|sides| rng.below(u64::from(sides)) + 1)
+            .collect()
     }
 
     #[test]
@@ -283,36 +245,33 @@ mod tests {
     #[test]
     fn rolls_stay_in_range_and_add_up() {
         let terms = parse("3d6+2").unwrap();
-        let (total, work) = roll(&terms, &mut Seq(0));
-        // Seq gives 0, 1, 2 -> faces 1, 2, 3; +2.
-        assert_eq!(total, 8);
-        assert_eq!(work, "3d6 [1, 2, 3] +2");
-        let (total, work) = roll(&parse("30d6").unwrap(), &mut Seq(0));
+        let (total, work) = roll(&terms, &mut Rng::seeded(0));
+        let f = faces(0, &[(3, 6)]);
+        assert_eq!(total, f.iter().sum::<u64>() as i64 + 2);
+        assert_eq!(work, format!("3d6 [{}, {}, {}] +2", f[0], f[1], f[2]));
+        let (total, work) = roll(&parse("30d6").unwrap(), &mut Rng::seeded(0));
         assert!((30..=180).contains(&total));
         assert_eq!(work, "30d6");
     }
 
     #[test]
     fn subtracted_dice_and_negative_flats() {
-        let (total, work) = roll(&parse("1d6-1d6-3").unwrap(), &mut Seq(5));
-        // faces 6 and 1 (Seq 5 -> 5 % 6 + 1 = 6, Seq 6 -> 0 + 1 = 1): 6 - 1 - 3 = 2.
-        assert_eq!(total, 2);
-        assert_eq!(work, "1d6 [6] -1d6 [1] -3");
+        let (total, work) = roll(&parse("1d6-1d6-3").unwrap(), &mut Rng::seeded(5));
+        let f = faces(5, &[(1, 6), (1, 6)]);
+        assert_eq!(total, f[0] as i64 - f[1] as i64 - 3);
+        assert_eq!(work, format!("1d6 [{}] -1d6 [{}] -3", f[0], f[1]));
     }
 
     #[test]
-    fn lists_split_on_commas_or_bars() {
-        assert_eq!(split_list("a, b ,, c"), ["a", "b", "c"]);
-        assert_eq!(
-            split_list("pizza, cheese | tacos"),
-            ["pizza, cheese", "tacos"]
-        );
-    }
-
-    #[test]
-    fn between_covers_both_orders_and_the_full_range() {
-        assert_eq!(between(5, 5, &mut Seq(9)), 5);
-        assert_eq!(between(10, 1, &mut Seq(0)), 1);
-        let _ = between(i64::MIN, i64::MAX, &mut Seq(0));
+    fn every_face_comes_up_and_none_outside() {
+        let mut rng = Rng::seeded(1);
+        let mut seen = [0u32; 20];
+        for _ in 0..2000 {
+            let (total, _) = roll(&parse("d20").unwrap(), &mut rng);
+            assert!((1..=20).contains(&total), "{total}");
+            seen[total as usize - 1] += 1;
+        }
+        // 100 expected each; a uniform die stays well inside this.
+        assert!(seen.iter().all(|n| (50..=150).contains(n)), "{seen:?}");
     }
 }
