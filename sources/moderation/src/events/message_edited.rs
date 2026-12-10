@@ -3,9 +3,11 @@
 //! message is deleted later.
 //!
 //! The text before comes only with `message_content`; without it, edits are not logged.
-//! Edits in the mod-log channel and the bot's own are not logged either.
+//! Edits in the mod-log channel and the bot's own are not logged either, nor an edit the host
+//! hands over late or again (zaun-host 0.9.0 replayed old events on restart).
 
 use zaun_bot::prelude::*;
+use zaun_bot::time::now_ms;
 
 use crate::Moderation;
 use crate::edit_entries::{self, EditEntry};
@@ -16,6 +18,7 @@ pub fn handle(bot: &Moderation, ctx: &EventContext, before: Option<String>, mess
     if !bot.settings.log_edits
         || bot.logs_channel(&message.channel_id)
         || ctx.is_me(&message.author_id)
+        || !super::fresh(message.edited_at.unwrap_or(message.created_at), now_ms())
     {
         return;
     }
