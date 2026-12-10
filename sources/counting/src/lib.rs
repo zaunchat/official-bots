@@ -5,9 +5,9 @@
 //!
 //! How the code is laid out (every official bot follows it):
 //!
-//! - `lib.rs` (this file): the bot's state and the [`Bot`] impl, which only hands each call to
-//!   a command or an event handler.
-//! - `commands/`: one file per slash command, holding its definition and what it does.
+//! - `lib.rs` (this file): the bot's state, the [`Bot`] impl, which only hands each event to its
+//!   handler, and the [`Framework`] impl, which routes the commands (`zaun_bot::framework`).
+//! - `commands/`: one file per slash command, holding its definition and its handlers.
 //! - `events/`: one file per kind of event the bot reacts to.
 //! - `game.rs`: the counting rules, with no host calls, so they are tested natively.
 //! - `notices.rs`: the bot's notices, deleted again after a few seconds.
@@ -23,6 +23,7 @@ mod text;
 
 use std::collections::HashMap;
 
+use zaun_bot::framework::{App, Framework, Router};
 use zaun_bot::prelude::*;
 
 use game::Game;
@@ -50,14 +51,6 @@ impl Bot for Counting {
     fn on_start(&mut self, _: &Config) {
         self.game = store::load(store::GAME);
         self.notices = Notices::load();
-    }
-
-    fn commands(&mut self, _: &Config) -> Vec<ApplicationCommand> {
-        commands::all()
-    }
-
-    fn on_command(&mut self, ctx: Context, command: CommandData) {
-        commands::run(self, &ctx, &command);
     }
 
     fn on_message_create(&mut self, ctx: EventContext, message: Message, is_dm: bool) {
@@ -89,4 +82,10 @@ impl Bot for Counting {
     }
 }
 
-export_bot!(Counting);
+impl Framework for Counting {
+    fn router() -> Router<Self> {
+        commands::router()
+    }
+}
+
+export_bot!(App<Counting>);

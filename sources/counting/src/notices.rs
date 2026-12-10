@@ -5,10 +5,9 @@
 //! due, then waits for the next. The list is stored, so notices posted before a restart are
 //! still deleted after it.
 
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use serde::{Deserialize, Serialize};
 use zaun_bot::prelude::*;
+use zaun_bot::time::now_ms as now;
 use zaun_bot::{messages, timers};
 
 use crate::store;
@@ -34,12 +33,6 @@ pub struct Notices {
     waiting: Vec<Notice>,
     /// Whether the timer is armed.
     armed: bool,
-}
-
-fn now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
 }
 
 impl Notices {

@@ -1,0 +1,105 @@
+[
+    ApplicationCommand {
+        kind: CommandKind::ChatInput,
+        name: "counting",
+        name-localizations: [],
+        description: "The counting game",
+        description-localizations: [],
+        options: [
+            CommandEntry::SubCommand(
+                SubCommand {
+                    name: "status",
+                    name-localizations: [],
+                    description: "The current count, the best and who counted last",
+                    description-localizations: [],
+                    options: [],
+                },
+            ),
+        ],
+        default-member-permissions: None,
+    },
+    ApplicationCommand {
+        kind: CommandKind::ChatInput,
+        name: "counting-admin",
+        name-localizations: [],
+        description: "Set up the counting game",
+        description-localizations: [],
+        options: [
+            CommandEntry::SubCommand(
+                SubCommand {
+                    name: "set-channel",
+                    name-localizations: [],
+                    description: "Count in this channel",
+                    description-localizations: [],
+                    options: [
+                        CommandOption {
+                            kind: OptionKind::Channel,
+                            name: "channel",
+                            name-localizations: [],
+                            description: "The counting channel",
+                            description-localizations: [],
+                            required: true,
+                            choices: [],
+                            channel-types: [],
+                            min-value: None,
+                            max-value: None,
+                            min-length: None,
+                            max-length: None,
+                            autocomplete: false,
+                        },
+                    ],
+                },
+            ),
+            CommandEntry::SubCommand(
+                SubCommand {
+                    name: "reset",
+                    name-localizations: [],
+                    description: "Start the count again from 1",
+                    description-localizations: [],
+                    options: [],
+                },
+            ),
+            CommandEntry::SubCommand(
+                SubCommand {
+                    name: "set-count",
+                    name-localizations: [],
+                    description: "Set the count by hand, to repair it",
+                    description-localizations: [],
+                    options: [
+                        CommandOption {
+                            kind: OptionKind::Integer,
+                            name: "count",
+                            name-localizations: [],
+                            description: "The count; the next number is one more",
+                            description-localizations: [],
+                            required: true,
+                            choices: [],
+                            channel-types: [],
+                            min-value: Some(
+                                0.0,
+                            ),
+                            max-value: Some(
+                                1000000000000.0,
+                            ),
+                            min-length: None,
+                            max-length: None,
+                            autocomplete: false,
+                        },
+                    ],
+                },
+            ),
+            CommandEntry::SubCommand(
+                SubCommand {
+                    name: "off",
+                    name-localizations: [],
+                    description: "Stop counting (the count and the best are kept)",
+                    description-localizations: [],
+                    options: [],
+                },
+            ),
+        ],
+        default-member-permissions: Some(
+            262144,
+        ),
+    },
+]
