@@ -59,8 +59,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  ZBOT_VERSION: "0.6.0"
-  ZBOT_SHA256: "503fdbe32b54b40152e725eb2465df14810a03923081a16350d61a22ff7a5bfb"
+  ZBOT_VERSION: "0.7.0"
+  ZBOT_SHA256: "005d477888b4793ffa9b0b500a61426efc60ba3d7faf714e573b72f722167f89"
   # The CI publisher key's id (publishers/zaun.toml); the key itself is ZBOT_SIGNING_KEY.
   CI_KEY: tvnjYamqi2Tr-91dmYhWcCvUTVbqLfjlFghyAUqDNOQ
 
