@@ -74,7 +74,7 @@ pub fn set_channel(bot: &mut Counting, ctx: &Context, cmd: &CommandData) -> Hand
     let id = cmd.id("channel").ok_or("Pick a channel.")?;
     let game = &mut bot.game;
     game.channel_name = cmd.channel("channel").map(|c| c.name.clone());
-    game.channel = Some(id.to_owned());
+    game.move_to(id);
     let done = Done {
         answer: format!(
             "Counting happens in {} now. The count is **{}**.",

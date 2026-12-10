@@ -1,6 +1,8 @@
 //! The counting game: what a posted number does to the count, and how a message is read as a
 //! number. No host calls here.
 
+use std::collections::VecDeque;
+
 use serde::{Deserialize, Serialize};
 
 /// How long after a correct number a copy of it is deleted without a notice, in ms: two people
@@ -10,6 +12,37 @@ pub const GRACE_MS: u64 = 2_000;
 pub const MILESTONE: u64 = 1_000;
 /// How many milestones are remembered.
 pub const MILESTONES_KEPT: usize = 10;
+/// A message older than this when it reaches the bot is never judged (ms): a late or repeated
+/// delivery (a host restart, a backlog) leaves it as it is.
+pub const STALE_MS: u64 = 60_000;
+
+/// At most this many members' messages are deleted in a minute; past it they stay (a flood,
+/// or a host handing over old messages, never empties the channel).
+pub const DELETES_PER_MINUTE: usize = 20;
+
+/// The deletions of the last minute ([`DELETES_PER_MINUTE`]). Kept in memory.
+#[derive(Debug, Default)]
+pub struct DeleteBudget {
+    times: VecDeque<u64>,
+}
+
+impl DeleteBudget {
+    /// Whether one more deletion may go at `now` (ms); counts it when it may.
+    pub fn take(&mut self, now: u64) -> bool {
+        while self
+            .times
+            .front()
+            .is_some_and(|&t| now.saturating_sub(t) >= 60_000)
+        {
+            self.times.pop_front();
+        }
+        if self.times.len() >= DELETES_PER_MINUTE {
+            return false;
+        }
+        self.times.push_back(now);
+        true
+    }
+}
 
 /// A multiple of [`MILESTONE`] the count reached.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -47,6 +80,23 @@ pub struct Game {
     /// The latest milestones, oldest first (at most [`MILESTONES_KEPT`]).
     #[serde(default)]
     pub milestones: Vec<Milestone>,
+    /// The channel sequence of the newest message judged in the counting channel: nothing at
+    /// or below it is judged again.
+    #[serde(default)]
+    pub judged_seq: u64,
+}
+
+/// Why a message in the counting channel is left alone, not judged.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Skip {
+    /// It holds the count.
+    HoldsCount,
+    /// Judged already, or older than one that was.
+    Judged,
+    /// Posted before the last counted number.
+    BeforeCount,
+    /// Older than [`STALE_MS`].
+    Stale,
 }
 
 /// What a message in the counting channel does.
@@ -123,6 +173,40 @@ impl Game {
             count: said,
             milestone,
         }
+    }
+
+    /// Whether message `message_id` (channel sequence `sequence`, posted at `at` ms) is to be
+    /// judged now (`now` ms): only a message newer than every one judged before, newer than the
+    /// count, and fresh. A message the host hands over again, or late, is never deleted.
+    pub fn check(&self, message_id: &str, sequence: u64, at: u64, now: u64) -> Result<(), Skip> {
+        if self.holds_count(message_id) {
+            return Err(Skip::HoldsCount);
+        }
+        // 0: a host that does not say (judged by the rest).
+        if sequence != 0 && sequence <= self.judged_seq {
+            return Err(Skip::Judged);
+        }
+        if at < self.last_at {
+            return Err(Skip::BeforeCount);
+        }
+        if now.saturating_sub(at) > STALE_MS {
+            return Err(Skip::Stale);
+        }
+        Ok(())
+    }
+
+    /// Notes that the message at channel sequence `sequence` was judged.
+    pub fn judged(&mut self, sequence: u64) {
+        self.judged_seq = self.judged_seq.max(sequence);
+    }
+
+    /// Counts in `channel` from now on: sequences are per channel, so the next one starts
+    /// fresh.
+    pub fn move_to(&mut self, channel: &str) {
+        if self.channel.as_deref() != Some(channel) {
+            self.judged_seq = 0;
+        }
+        self.channel = Some(channel.to_owned());
     }
 
     /// Starts again from 1 (the best stays).
@@ -430,5 +514,111 @@ mod tests {
         )
         .unwrap();
         assert_eq!(older.count, 7);
+    }
+
+    /// What the message handler does with a message: `None` when it is left alone.
+    fn deliver(g: &mut Game, id: &str, seq: u64, n: u64, at: u64, now: u64) -> Option<Outcome> {
+        g.check(id, seq, at, now).ok()?;
+        g.judged(seq);
+        Some(g.play("a", id, Some(n), at))
+    }
+
+    /// The incident of 2026-12-10: a host restart handed the bot all 80 numbers of the channel
+    /// again. None of them may be judged (each would have read as a wrong number and gone).
+    #[test]
+    fn a_replayed_channel_deletes_nothing() {
+        let mut g = game();
+        for n in 1..=80 {
+            let at = n * 1_000;
+            let out = deliver(&mut g, &format!("m{n}"), n, n, at, at + 50);
+            assert!(matches!(out, Some(Outcome::Counted { .. })), "{n}");
+        }
+        let now = 80_000 + 500;
+        for n in 1..=80 {
+            assert_eq!(
+                deliver(&mut g, &format!("m{n}"), n, n, n * 1_000, now),
+                None,
+                "{n}"
+            );
+        }
+        // The same again, read back from storage by a new instance.
+        let mut back: Game = serde_json::from_slice(&serde_json::to_vec(&g).unwrap()).unwrap();
+        for n in 1..=80 {
+            assert_eq!(
+                deliver(&mut back, &format!("m{n}"), n, n, n * 1_000, now),
+                None
+            );
+        }
+        assert_eq!(back.count, 80);
+        // The game goes on.
+        assert!(matches!(
+            deliver(&mut back, "m81", 81, 81, 81_000, 81_010),
+            Some(Outcome::Counted { count: 81, .. })
+        ));
+    }
+
+    #[test]
+    fn a_message_delivered_twice_is_judged_once() {
+        let mut g = game();
+        deliver(&mut g, "m1", 1, 1, 1_000, 1_000).unwrap();
+        // The count's own message again: not a "late copy" of itself.
+        assert_eq!(g.check("m1", 1, 1_000, 1_100), Err(Skip::HoldsCount));
+        // A wrong number delivered twice is judged (deleted) once.
+        assert!(matches!(
+            deliver(&mut g, "m2", 2, 7, 2_000, 2_000),
+            Some(Outcome::Wrong { .. })
+        ));
+        assert_eq!(g.check("m2", 2, 2_000, 2_100), Err(Skip::Judged));
+    }
+
+    #[test]
+    fn an_older_message_after_a_newer_one_is_left_alone() {
+        let mut g = game();
+        deliver(&mut g, "m1", 1, 1, 1_000, 1_000).unwrap();
+        deliver(&mut g, "m3", 3, 2, 3_000, 3_000).unwrap();
+        // Sequence 2 arrives last (out of order): never judged, so never deleted.
+        assert_eq!(g.check("m2", 2, 2_000, 3_100), Err(Skip::Judged));
+        assert_eq!(g.count, 2);
+    }
+
+    #[test]
+    fn a_late_or_pre_upgrade_message_is_left_alone() {
+        let mut g = game();
+        deliver(&mut g, "m1", 1, 1, 1_000, 1_000).unwrap();
+        assert_eq!(g.check("m2", 2, 2_000, 2_001 + STALE_MS), Err(Skip::Stale));
+        // A record from 1.2.0 knows no sequence, but the time of the count.
+        let mut older: Game = serde_json::from_str(
+            r#"{"channel":"C","count":80,"best":80,"last_member":"a","last_message":"m80","last_at":80000}"#,
+        )
+        .unwrap();
+        assert_eq!(older.judged_seq, 0);
+        assert_eq!(older.check("m5", 5, 5_000, 80_100), Err(Skip::BeforeCount));
+        assert_eq!(deliver(&mut older, "m5", 5, 5, 5_000, 80_100), None);
+        assert!(matches!(
+            deliver(&mut older, "m81", 81, 81, 81_000, 81_000),
+            Some(Outcome::Counted { count: 81, .. })
+        ));
+    }
+
+    #[test]
+    fn a_new_counting_channel_starts_its_sequence_again() {
+        let mut g = game();
+        deliver(&mut g, "m1", 9, 1, 1_000, 1_000).unwrap();
+        g.move_to("C");
+        assert_eq!(g.judged_seq, 9);
+        g.move_to("D");
+        assert_eq!(g.judged_seq, 0);
+        assert_eq!(g.channel.as_deref(), Some("D"));
+    }
+
+    #[test]
+    fn deletions_are_capped_per_minute() {
+        let mut budget = DeleteBudget::default();
+        for i in 0..DELETES_PER_MINUTE as u64 {
+            assert!(budget.take(1_000 + i));
+        }
+        assert!(!budget.take(2_000));
+        assert!(!budget.take(60_999));
+        assert!(budget.take(61_000));
     }
 }

@@ -38,6 +38,8 @@ pub(crate) struct Counting {
     pub notices: Notices,
     /// Members known to be bots (true) or people (false); bots never count.
     pub bots: HashMap<String, bool>,
+    /// The deletions of the last minute: past [`game::DELETES_PER_MINUTE`], messages stay.
+    pub deletes: game::DeleteBudget,
 }
 
 impl Counting {

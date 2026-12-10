@@ -6,6 +6,7 @@
 //! - anything that isn't a number is deleted.
 
 use zaun_bot::prelude::*;
+use zaun_bot::time::now_ms;
 
 use super::remove;
 use crate::game::{Outcome, parse_number};
@@ -30,6 +31,19 @@ pub fn handle(bot: &mut Counting, ctx: &EventContext, message: &Message) {
     if is_bot(bot, &message.author_id) {
         return;
     }
+    // Only a message newer than every one judged, and fresh: one the host hands over again
+    // (zaun-host 0.9.0 replayed whole channels on restart) or late is left as it is.
+    let fresh = bot.game.check(
+        &message.message_id,
+        message.sequence,
+        message.created_at,
+        now_ms(),
+    );
+    if let Err(why) = fresh {
+        log_info!("left alone ({why:?}): a message that is not new");
+        return;
+    }
+    bot.game.judged(message.sequence);
     let number = parse_number(&message.content);
     let outcome = bot.game.play(
         &message.author_id,
@@ -38,7 +52,10 @@ pub fn handle(bot: &mut Counting, ctx: &EventContext, message: &Message) {
         message.created_at,
     );
     match outcome {
-        Outcome::NotANumber | Outcome::Late => remove(message),
+        Outcome::NotANumber | Outcome::Late => {
+            let _ = bot.save();
+            remove(bot, message);
+        }
         Outcome::Counted { milestone, .. } => {
             let _ = bot.save();
             if milestone && let Err(e) = message.react(MILESTONE_EMOJI) {
@@ -46,7 +63,8 @@ pub fn handle(bot: &mut Counting, ctx: &EventContext, message: &Message) {
             }
         }
         Outcome::Wrong { expected, .. } => {
-            remove(message);
+            let _ = bot.save();
+            remove(bot, message);
             let notice = text::wrong(&message.author_id, expected);
             if let Err(e) = bot.notices.post(&message.channel_id, notice) {
                 log_info!("no notice for a wrong number: {}", e.code);
@@ -56,7 +74,7 @@ pub fn handle(bot: &mut Counting, ctx: &EventContext, message: &Message) {
 }
 
 /// Whether `member_id` is a bot (looked up once; unknown means a person). Bots never count.
-fn is_bot(bot: &mut Counting, member_id: &str) -> bool {
+pub fn is_bot(bot: &mut Counting, member_id: &str) -> bool {
     if let Some(&known) = bot.bots.get(member_id) {
         return known;
     }
