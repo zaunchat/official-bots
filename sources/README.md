@@ -25,11 +25,13 @@ Every bot here has the same shape, so they read as examples as much as code. Sta
   zaun-bot.toml        what the bot is and what it asks for (permissions, capabilities)
   Cargo.toml
   src/
-    lib.rs             the bot's state and its `impl Bot`: each call is handed to a command
-                       or an event handler, nothing else
+    lib.rs             the bot's state, its `impl Bot` (events and timers, each handed to an
+                       event handler) and `impl Framework`, exported as `App<Bot>`
     commands/
-      mod.rs           `all()` lists every command; `run()` picks the one a member used
-      <command>.rs     one slash command: `NAME`, `definition()` and `run()`
+      mod.rs           `router()`: every command (and sub-command, button, modal and
+                       autocomplete) routed to its handler with zaun-bot's framework
+      <command>.rs     one slash command: `NAME`, `definition()` and its handlers
+      commands.snap    the definitions the host receives, checked by a test
     events/
       mod.rs           the handlers, and small helpers they share
       <event>.rs       one kind of event (`message_created`, `member_joined`, `timer`, …):
@@ -43,8 +45,12 @@ Every bot here has the same shape, so they read as examples as much as code. Sta
 - **One idea per file.** A command or event file starts with a comment that says, in plain
   words, what it does for members. A reader should find "what happens when someone posts in
   the counting channel" by its file name.
-- **`lib.rs` stays short.** State, `impl Bot`, `export_bot!`. Handlers take `&mut <Bot>` and
-  the context; they do the work.
+- **`lib.rs` stays short.** State, `impl Bot`, `impl Framework`, `export_bot!(App<Bot>)`.
+  Handlers take `&mut <Bot>`, the context and the command (or click, or form) and return a
+  `HandlerResult`: an `Err` is answered to the member, ephemerally, in the bot's own words.
+- **The SDK's helpers before the bot's own**: `Permissions`, `kv::Store`, `text`, `time`,
+  `duration`, `Rng`, typed option reads. A bot keeps its own where the helper would change what
+  members see (a text, a stored key) and says why beside it.
 - **Logic without host calls** lives in its own module and carries the tests (`cargo test`
   runs natively; host calls only exist inside a host).
 - Buttons, select menus and modals go in `components/` (one file per kind of component, named
