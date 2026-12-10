@@ -5,9 +5,9 @@
 //!
 //! How the code is laid out (every official bot follows it):
 //!
-//! - `lib.rs` (this file): the bot's state and the [`Bot`] impl, which only hands each call to
-//!   a command or an event handler.
-//! - `commands/`: one file per slash command, holding its definition and what it does.
+//! - `lib.rs` (this file): the bot's state, the [`Bot`] impl, which only hands each event to its
+//!   handler, and the [`Framework`] impl, which routes the commands (`zaun_bot::framework`).
+//! - `commands/`: one file per slash command, holding its definition and its handlers.
 //! - `events/`: one file per kind of event the bot reacts to.
 //! - `settings.rs`: what the owner set up and how a welcome is filled in, with no host calls,
 //!   so it is tested natively.
@@ -18,6 +18,7 @@ mod events;
 pub mod settings;
 mod store;
 
+use zaun_bot::framework::{App, Framework, Router};
 use zaun_bot::prelude::*;
 
 use settings::Settings;
@@ -59,17 +60,15 @@ impl Bot for Welcome {
         self.settings = store::load();
     }
 
-    fn commands(&mut self, _: &Config) -> Vec<ApplicationCommand> {
-        commands::all()
-    }
-
-    fn on_command(&mut self, ctx: Context, command: CommandData) {
-        commands::run(self, &ctx, &command);
-    }
-
     fn on_member_join(&mut self, ctx: EventContext, member: Member) {
         events::member_joined::handle(self, &ctx, &member);
     }
 }
 
-export_bot!(Welcome);
+impl Framework for Welcome {
+    fn router() -> Router<Self> {
+        commands::router()
+    }
+}
+
+export_bot!(App<Welcome>);

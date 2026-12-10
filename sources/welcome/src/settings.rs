@@ -45,13 +45,8 @@ impl Settings {
 /// Fills `{member}` (a mention) and `{name}` (the display name) into `template`. Returns the
 /// text and whether it mentions the member, so the message can notify them.
 pub fn fill(template: &str, mention: &str, name: &str) -> (String, bool) {
-    let mentions = template.contains("{member}");
-    (
-        template
-            .replace("{member}", mention)
-            .replace("{name}", name),
-        mentions,
-    )
+    let text = zaun_bot::text::fill(template, &[("member", mention), ("name", name)]);
+    (text, template.contains("{member}"))
 }
 
 /// Checks a message the owner typed.
