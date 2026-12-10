@@ -1,5 +1,5 @@
 //! The slash commands. Each file holds one command: its definition (`definition`) and what it
-//! does (`run`). To add a command, add a file and list it in both functions below.
+//! does (`run`). To add a command, add a file and list it in the functions below.
 
 mod ticket;
 mod tickets;
@@ -22,7 +22,10 @@ pub fn run(bot: &mut Tickets, ctx: &Context, command: &CommandData) {
     }
 }
 
-/// Suggestions while a member types an option. Only `/ticket`'s `number` asks for them.
-pub fn autocomplete(bot: &Tickets, ctx: &Context) -> Vec<Choice> {
-    ticket::autocomplete(bot, ctx)
+/// Suggestions while a member types an option: the kinds of tickets.
+pub fn autocomplete(bot: &Tickets, _ctx: &Context, command: &CommandData) -> Vec<Choice> {
+    match command.name.as_str() {
+        tickets::NAME => tickets::autocomplete(bot),
+        _ => ticket::autocomplete(bot),
+    }
 }

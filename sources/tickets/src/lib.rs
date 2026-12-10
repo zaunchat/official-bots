@@ -1,43 +1,43 @@
-//! Tickets: private support conversations between a member and the staff.
+//! Tickets: private support conversations between a member and the staff, as on Discord's
+//! ticket bots.
 //!
-//! Bots can't create channels or change who sees one, so a ticket is not a channel. It is a
-//! direct message between the member and the bot, relayed both ways to one staff channel:
-//!
-//! - A member presses **Open a ticket** on a panel (`/tickets panel`), picks a category and
-//!   says why. The bot opens ticket `#0001` in their direct messages and posts its card in the
-//!   staff channel.
-//! - What the member writes in that direct message is copied to the staff channel. A staff
-//!   member answers by *replying* to the card or to a copied message; the answer is copied to
-//!   the member. Other messages in the staff channel stay among the staff.
-//! - Only the member (and members the staff add) and whoever can see the staff channel read a
-//!   ticket. Opens, claims and closes go to a log channel, with the transcript as a text file
-//!   when the ticket closes.
+//! - The staff post a panel (`/tickets panel`) with a button per kind of ticket (Support,
+//!   Report, Appeal...). A member presses one and says why; the bot makes a channel for the
+//!   ticket (`ticket-0042`) in that kind's category. Only the member, the staff and the bot
+//!   see it: the category keeps `@everyone` out and lets the staff in, and the member gets
+//!   their own permission override.
+//! - The welcome message pings the member and the staff, with Close and Claim. The staff add
+//!   or remove members, rename the channel, and claim the ticket.
+//! - Closing (after a confirmation) leaves the members reading but no longer writing, renames
+//!   the channel `closed-0042`, and offers the staff Reopen, Transcript and Delete. Deleting
+//!   files the transcript (a Markdown file) in the log channel, and by direct message to the
+//!   opener when the community wants, then deletes the channel.
 //!
 //! How the code is laid out (every official bot follows it):
 //!
 //! - `lib.rs` (this file): the bot's state and the [`Bot`] impl, which only hands each call to
 //!   a command, a component or an event handler.
-//! - `commands/`: one file per slash command, holding its definition and what it does.
-//! - `components/`: the buttons and the form, one file per kind (named by its `custom_id`).
-//! - `events/`: one file per kind of event the bot reacts to.
-//! - `tickets.rs`: what happens to a ticket (opened, claimed, members added or removed,
-//!   closed), shared by the commands and the buttons.
-//! - `relay.rs`: copying messages between a ticket's members and the staff channel.
-//! - `model.rs`: tickets and settings as stored, and the rules, with no host calls, so they
-//!   are tested natively.
-//! - `store.rs`: what the bot keeps in storage.
-//! - `text.rs`: the bot's cards, panels and longer messages.
+//! - `commands/`: one file per slash command; `components/`: the buttons and the form.
+//! - `events/`: the timer that deletes a channel, and a ticket channel deleted by hand.
+//! - `tickets.rs`: what happens to a ticket, with the host, for the commands and the buttons.
+//! - `model.rs`: tickets and settings as stored, and the rules (names, staff, overrides, the
+//!   steps of a ticket's life); `transcript.rs`: the transcript file; `legacy.rs`: 1.0's data.
+//!   None of the three calls the host, so they are tested natively.
+//! - `migrate.rs`: the first start after 1.0; `store.rs`: what the bot keeps in storage;
+//!   `text.rs`: the bot's panels, messages and log entries.
 
 mod commands;
 mod components;
 mod events;
+pub mod legacy;
+mod migrate;
 pub mod model;
-mod relay;
 mod store;
 mod text;
 mod tickets;
+pub mod transcript;
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use zaun_bot::prelude::*;
@@ -49,22 +49,32 @@ use model::{Settings, Ticket};
 pub(crate) struct Tickets {
     /// What the community set up (stored).
     pub settings: Settings,
-    /// The open tickets, by number (stored, each under its own key).
-    pub open: BTreeMap<u32, Ticket>,
+    /// The tickets whose channel exists, by number (stored, each under its own key).
+    pub tickets: BTreeMap<u32, Ticket>,
+    /// The bot's own member id, from `ready`.
     pub me: Option<String>,
-    /// Members told they have no ticket, so it is said once per start.
-    pub told: HashSet<String>,
 }
 
 impl Tickets {
-    /// Whether `channel` is the staff channel.
-    pub fn is_staff_channel(&self, channel: &str) -> bool {
-        self.settings.staff_channel.as_deref() == Some(channel)
+    /// The ticket whose channel is `channel`.
+    pub fn by_channel(&self, channel: &str) -> Option<u32> {
+        self.tickets
+            .values()
+            .find(|t| t.channel == channel)
+            .map(|t| t.number)
     }
 
-    /// How many open tickets `member` opened.
-    pub fn opened_by(&self, member: &str) -> usize {
-        self.open.values().filter(|t| t.opener == member).count()
+    /// The name of ticket type `key` (its key when it was removed).
+    pub fn kind_name(&self, key: &str) -> String {
+        self.settings
+            .kind(key)
+            .map_or_else(|| key.to_owned(), |t| t.name.clone())
+    }
+
+    /// Keeps `t` (memory and storage).
+    pub fn save(&mut self, t: Ticket) {
+        self.tickets.insert(t.number, t.clone());
+        store::save_ticket(&t, &self.tickets);
     }
 }
 
@@ -77,12 +87,13 @@ pub(crate) fn now() -> u64 {
 
 impl Bot for Tickets {
     fn on_start(&mut self, _: &Config) {
-        self.settings = store::load(store::SETTINGS).unwrap_or_default();
-        self.open = store::load_open();
+        self.settings = store::load(store::CONFIG).unwrap_or_default();
+        self.tickets = store::load_tickets();
     }
 
     fn on_ready(&mut self, _: EventContext, me: Ready) {
         self.me = Some(me.member_id);
+        migrate::run(self);
     }
 
     fn commands(&mut self, _: &Config) -> Vec<ApplicationCommand> {
@@ -93,8 +104,8 @@ impl Bot for Tickets {
         commands::run(self, &ctx, &command);
     }
 
-    fn on_autocomplete(&mut self, ctx: Context, _: CommandData) -> Vec<Choice> {
-        commands::autocomplete(self, &ctx)
+    fn on_autocomplete(&mut self, ctx: Context, command: CommandData) -> Vec<Choice> {
+        commands::autocomplete(self, &ctx, &command)
     }
 
     fn on_component(&mut self, ctx: Context, component: ComponentData) {
@@ -105,19 +116,12 @@ impl Bot for Tickets {
         components::submit(self, &ctx, &modal);
     }
 
-    fn on_message_create(&mut self, ctx: EventContext, message: Message, is_dm: bool) {
-        if ctx.is_me(&message.author_id) {
-            return;
-        }
-        if is_dm {
-            events::direct_message::handle(self, &message);
-        } else if self.is_staff_channel(&message.channel_id) {
-            events::staff_message::handle(self, &message);
-        }
+    fn on_timer(&mut self, _id: u64, tag: String) {
+        events::timer::handle(self, &tag);
     }
 
-    fn on_message_delete(&mut self, _: EventContext, _channel_id: String, message_id: String) {
-        events::message_deleted::handle(self, &message_id);
+    fn on_channel_delete(&mut self, _: EventContext, channel_id: String) {
+        events::channel_deleted::handle(self, &channel_id);
     }
 }
 

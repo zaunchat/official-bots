@@ -1,203 +1,377 @@
-//! `/tickets`: sets tickets up. Picks the staff channel (whoever can see it reads every
-//! ticket), a staff role to mention, a log channel for opens, claims, closes and transcripts,
-//! how many open tickets a member may have, and the categories; posts the **Open a ticket**
-//! panel; shows the settings. Offered to members who can manage the community
-//! (`default_member_permissions`); the answers are shown only to whoever asked.
+//! `/tickets`: sets tickets up. `setup` makes (or takes) a category for a kind of ticket and
+//! names its staff role and the log channel; `type` adds or changes kinds of tickets (one
+//! panel button each); `staff-role`, `log-channel`, `naming`, `limit` and `dm-transcript`
+//! change one setting; `panel` posts the buttons members open tickets with; `show` shows it
+//! all. Offered to members who can manage the community (`default_member_permissions`); the
+//! answers are shown only to whoever asked.
 
+use zaun_bot::channel_admin::{NewChannel, PermissionOverride, channels};
 use zaun_bot::messages;
 use zaun_bot::prelude::*;
 use zaun_bot::types::{OptionKind, OptionValue};
 
-use crate::{Tickets, model, store, text};
+use crate::model::{self, Naming, Settings, Status};
+use crate::text::{self, cut};
+use crate::{Tickets, store};
 
 pub const NAME: &str = "tickets";
 /// `MANAGE_COMMUNITY`: who sets tickets up.
 const MANAGE_COMMUNITY: u64 = 1 << 3;
 
+fn channel_opt(name: &str, what: &str) -> CommandOptionBuilder {
+    CommandOptionBuilder::new(OptionKind::Channel, name, what)
+}
+
+fn role_opt(name: &str, what: &str) -> CommandOptionBuilder {
+    CommandOptionBuilder::new(OptionKind::Role, name, what)
+}
+
 pub fn definition() -> ApplicationCommand {
-    let channel =
-        |what: &str| CommandOptionBuilder::new(OptionKind::Channel, "channel", what).required();
     SlashCommand::new(NAME, "Set up tickets")
         .default_member_permissions(MANAGE_COMMUNITY)
         .sub_command(
-            SubCommand::new(
-                "staff-channel",
-                "Where the staff work on tickets (keep it private)",
-            )
-            .option(channel("The staff channel")),
+            SubCommand::new("setup", "Make or pick the category ticket channels go in")
+                .option(
+                    CommandOptionBuilder::string("type", "The kind of ticket (default: Support)")
+                        .length(1, 40),
+                )
+                .option(channel_opt(
+                    "category",
+                    "An existing category (empty: I make one)",
+                ))
+                .option(role_opt("staff-role", "Who works on these tickets"))
+                .option(channel_opt(
+                    "log-channel",
+                    "Where opens, closes and transcripts go",
+                )),
         )
         .sub_command(
-            SubCommand::new(
-                "staff-role",
-                "A role to mention when a ticket opens (empty: none)",
-            )
-            .option(CommandOptionBuilder::new(
-                OptionKind::Role,
-                "role",
-                "The staff role",
-            )),
+            SubCommand::new("type", "Add or change a kind of ticket (a panel button)")
+                .option(
+                    CommandOptionBuilder::string("name", "Support, Report, Appeal...")
+                        .required()
+                        .length(1, 40),
+                )
+                .option(channel_opt("category", "The category its channels go in"))
+                .option(role_opt("staff-role", "Who works on them")),
+        )
+        .sub_command(
+            SubCommand::new("type-remove", "Remove a kind of ticket").option(
+                CommandOptionBuilder::string("name", "The kind")
+                    .required()
+                    .autocomplete(),
+            ),
+        )
+        .sub_command(
+            SubCommand::new("staff-role", "Staff for every kind of ticket (empty: none)")
+                .option(role_opt("role", "The role")),
         )
         .sub_command(
             SubCommand::new(
                 "log-channel",
-                "Log opens, claims and closes, with transcripts (empty: no log)",
+                "Where opens, closes and transcripts go (empty: none)",
             )
-            .option(CommandOptionBuilder::new(
-                OptionKind::Channel,
-                "channel",
-                "The log channel",
-            )),
+            .option(channel_opt("channel", "The log channel")),
         )
         .sub_command(
-            SubCommand::new("limit", "How many open tickets a member may have").option(
-                CommandOptionBuilder::integer("tickets", "1 to 3")
+            SubCommand::new("naming", "How ticket channels are named").option(
+                CommandOptionBuilder::string("scheme", "ticket-0042 or ticket-<name>")
                     .required()
-                    .range(1.0, 3.0),
+                    .choice("ticket-0042", "number")
+                    .choice("ticket-<name>", "name"),
             ),
         )
         .sub_command(
-            SubCommand::new(
-                "categories",
-                "Categories to pick from, like Support, Report, Appeal (empty: none)",
-            )
-            .option(CommandOptionBuilder::string("list", "Separated by commas").length(1, 600)),
+            SubCommand::new("limit", "Open tickets of one kind per member").option(
+                CommandOptionBuilder::integer("tickets", "1 to 5")
+                    .required()
+                    .range(1.0, 5.0),
+            ),
         )
         .sub_command(
-            SubCommand::new("panel", "Post the Open a ticket button in a channel")
-                .option(channel("Where members open tickets"))
+            SubCommand::new("dm-transcript", "Also send the opener the transcript").option(
+                CommandOptionBuilder::new(OptionKind::Boolean, "send", "Yes or no").required(),
+            ),
+        )
+        .sub_command(
+            SubCommand::new("panel", "Post the buttons members open tickets with")
+                .option(channel_opt("channel", "Where (empty: here)"))
                 .option(CommandOptionBuilder::string("title", "The panel's title").length(1, 200))
-                .option(CommandOptionBuilder::string("text", "The panel's text").length(1, 2000)),
+                .option(
+                    CommandOptionBuilder::string("description", "The panel's text").length(1, 2000),
+                )
+                .option(
+                    CommandOptionBuilder::string("button-label", "With one kind: its button")
+                        .length(1, 80),
+                ),
         )
         .sub_command(SubCommand::new("show", "Show the settings"))
         .build()
 }
 
+/// A channel or role option's id.
+fn id_of(command: &CommandData, name: &str) -> Option<String> {
+    match command.value(name) {
+        Some(OptionValue::Id(id)) => Some(id.clone()),
+        _ => None,
+    }
+}
+
 pub fn run(bot: &mut Tickets, ctx: &Context, command: &CommandData) {
     let sub = command.sub_command.as_deref().unwrap_or_default();
     let mut next = bot.settings.clone();
-    let channel_named = |name: &str| -> Option<(String, Option<String>)> {
-        let Some(OptionValue::Id(id)) = command.value(name) else {
-            return None;
-        };
-        let label = command
-            .resolved
-            .channels
-            .iter()
-            .find(|c| &c.channel_id == id)
-            .map(|c| c.name.clone());
-        Some((id.clone(), label))
-    };
+    // Only those who manage the community reach this command (the host checks): they are
+    // staff on every ticket from now on.
+    next.remember_admin(&ctx.member.member_id);
     let answer = match sub {
-        "staff-channel" => {
-            let Some((id, name)) = channel_named("channel") else {
-                let _ = ctx.reply_ephemeral("Pick a channel.");
-                return;
-            };
-            next.staff_channel = Some(id);
-            next.staff_channel_name = name;
-            format!(
-                "Tickets are worked on in {}. **Make sure only your staff can see it**: \
-                 everyone who can see it reads every ticket.",
-                next.staff_label()
+        "setup" => {
+            let _ = ctx.defer(true);
+            let said = setup(bot, &mut next, command);
+            finish(bot, ctx, next, said, true);
+            return;
+        }
+        "type" => {
+            let name = command.str("name").unwrap_or_default();
+            match next.set_type(
+                name,
+                id_of(command, "category"),
+                id_of(command, "staff-role"),
+            ) {
+                Ok(t) if t.category.is_none() => format!(
+                    "**{}** is set. Give it a category (`/tickets setup type:{}`) before \
+                     posting a panel: without one, I set every permission on each channel.",
+                    t.name, t.name
+                ),
+                Ok(t) => format!("**{}** is set. Post a panel with `/tickets panel`.", t.name),
+                Err(why) => format!("I can't use that: {why}."),
+            }
+        }
+        "type-remove" => {
+            let key = model::slug(command.str("name").unwrap_or_default(), 20);
+            let before = next.types.len();
+            next.types
+                .retain(|t| t.key != key && t.name != command.str("name").unwrap_or_default());
+            if next.types.len() == before {
+                "There is no such kind of ticket.".to_owned()
+            } else {
+                "Removed. Its open tickets stay; post a new panel so its button goes.".to_owned()
+            }
+        }
+        "staff-role" => {
+            next.staff_role = id_of(command, "role");
+            next.staff_role.as_deref().map_or_else(
+                || "Only each kind's own staff role works on tickets now.".to_owned(),
+                |r| format!("{} works on every kind of ticket.", mention::role(r)),
             )
         }
-        "staff-role" => match command.value("role") {
-            Some(OptionValue::Id(id)) => {
-                next.staff_role = Some(id.clone());
-                format!(
-                    "New tickets mention {}. (It notifies only if the role can be mentioned.)",
-                    mention::role(id)
-                )
-            }
-            _ => {
-                next.staff_role = None;
-                "New tickets mention nobody.".to_owned()
-            }
-        },
-        "log-channel" => match channel_named("channel") {
-            Some((id, name)) => {
-                next.log_channel = Some(id);
-                next.log_channel_name = name;
-                format!(
-                    "Opens, claims and closes are logged in {}, with each ticket's transcript \
-                     when it closes.",
-                    next.log_label()
-                )
-            }
-            None => {
-                next.log_channel = None;
-                next.log_channel_name = None;
-                "No log: closed tickets' transcripts are not kept.".to_owned()
-            }
-        },
+        "log-channel" => {
+            next.log_channel = id_of(command, "channel");
+            next.log_channel.as_deref().map_or_else(
+                || "No log: transcripts are kept nowhere.".to_owned(),
+                |c| format!("Opens, closes and transcripts go to {}.", text::channel(c)),
+            )
+        }
+        "naming" => {
+            next.naming = if command.str("scheme") == Some("name") {
+                Naming::Name
+            } else {
+                Naming::Number
+            };
+            format!(
+                "New ticket channels are named like `{}`.",
+                next.channel_name(42, "alice")
+            )
+        }
         "limit" => {
-            let n = command.int("tickets").unwrap_or(1);
-            let n = u8::try_from(n).unwrap_or(1).clamp(1, model::LIMIT_MAX);
+            let n = u8::try_from(command.int("tickets").unwrap_or(1))
+                .unwrap_or(1)
+                .clamp(1, model::LIMIT_MAX);
             next.limit = n;
             format!(
-                "A member may have {n} open ticket{} at a time.",
+                "A member may have {n} open ticket{} of each kind.",
                 if n == 1 { "" } else { "s" }
             )
         }
-        "categories" => match model::parse_categories(command.str("list").unwrap_or_default()) {
-            Ok(list) if list.is_empty() => {
-                next.categories = list;
-                "Members won't pick a category.".to_owned()
+        "dm-transcript" => {
+            next.dm_transcript = command.bool("send").unwrap_or(false);
+            if next.dm_transcript {
+                "Openers get the transcript by direct message when their ticket is deleted.".into()
+            } else {
+                "Openers don't get the transcript.".into()
             }
-            Ok(list) => {
-                let shown = list.join(", ");
-                next.categories = list;
-                format!("Members pick one of: {shown}.")
-            }
-            Err(why) => {
-                let _ = ctx.reply_ephemeral(format!("I can't use that list: {why}."));
-                return;
-            }
-        },
+        }
         "panel" => {
-            let Some((id, _)) = channel_named("channel") else {
-                let _ = ctx.reply_ephemeral("Pick a channel.");
-                return;
-            };
-            post_panel(ctx, command, &next, &id);
+            post_panel(ctx, command, &bot.settings);
             return;
         }
         "show" => {
-            let _ = ctx.reply_ephemeral(text::settings(&bot.settings, bot.open.len()));
+            let open = bot
+                .tickets
+                .values()
+                .filter(|t| t.status == Status::Open)
+                .count();
+            let _ = ctx.reply_ephemeral(text::settings(
+                &bot.settings,
+                open,
+                bot.tickets.len() - open,
+            ));
             return;
         }
         _ => return,
     };
-    match store::save(store::SETTINGS, &next) {
+    finish(bot, ctx, next, answer, false);
+}
+
+/// Saves the settings and answers.
+fn finish(bot: &mut Tickets, ctx: &Context, next: Settings, answer: String, deferred: bool) {
+    let answer = match store::save(store::CONFIG, &next) {
         Ok(()) => {
             bot.settings = next;
-            let _ = ctx.reply_ephemeral(answer);
+            answer
         }
         Err(code) => {
             log_info!("settings not saved: {code}");
-            let _ =
-                ctx.reply_ephemeral("I couldn't save that (my storage is full or not granted).");
+            "I couldn't save that (my storage is full or not granted).".to_owned()
         }
+    };
+    crate::tickets::answer(ctx, deferred, answer);
+}
+
+/// `/tickets setup`: the type (Support by default), its category (made when none is given:
+/// `@everyone` kept out, the bot and the staff role let in), its staff role, the log channel.
+fn setup(bot: &Tickets, next: &mut Settings, command: &CommandData) -> String {
+    let Some(me) = bot.me.clone() else {
+        return "I'm still starting. Try again in a moment.".into();
+    };
+    let name = command.str("type").unwrap_or("Support");
+    let role = id_of(command, "staff-role");
+    let given = id_of(command, "category");
+    if let Some(log) = id_of(command, "log-channel") {
+        next.log_channel = Some(log);
+    }
+    let key = match next.set_type(name, None, role.clone()) {
+        Ok(t) => t.key.clone(),
+        Err(why) => return format!("I can't use that: {why}."),
+    };
+    let staff = next.staff_roles(&key);
+    let mut notes = Vec::new();
+    let category = match given {
+        Some(cat) => {
+            check_category(&cat, &me, &mut notes);
+            cat
+        }
+        None => match make_category(name, &me, &staff, &mut notes) {
+            Ok(cat) => cat,
+            Err(why) => return why,
+        },
+    };
+    let _ = next.set_type(name, Some(category.clone()), None);
+    let mut out = format!(
+        "**{name}** tickets go in {}. Post the panel with `/tickets panel`.",
+        text::channel(&category)
+    );
+    for n in notes {
+        out.push_str("\n- ");
+        out.push_str(&n);
+    }
+    out
+}
+
+/// Makes a category for tickets: `@everyone` kept out, the bot and `staff` let in. When the
+/// host refuses the staff override (a role at or above the bot's), the category is made
+/// without it and `notes` says what to do.
+fn make_category(
+    name: &str,
+    me: &str,
+    staff: &[String],
+    notes: &mut Vec<String>,
+) -> Result<String, String> {
+    let title = cut(&format!("{name} tickets"), 100);
+    let make = |staff: &[String]| {
+        NewChannel::category(title.clone())
+            .overrides(model::category_overrides(me, staff))
+            .create()
+    };
+    match make(staff) {
+        Ok(c) => Ok(c.channel_id),
+        Err(e) if e.code == "FORBIDDEN" && !staff.is_empty() => match make(&[]) {
+            Ok(c) => {
+                let roles: Vec<String> = staff.iter().map(|r| mention::role(r)).collect();
+                notes.push(format!(
+                    "I couldn't let {} into it myself (Zaun lets me set permissions only for \
+                     roles below mine). Give them View Channel on {} in the channel settings.",
+                    roles.join(", "),
+                    text::channel(&c.channel_id)
+                ));
+                Ok(c.channel_id)
+            }
+            Err(e) => Err(no_category(&e)),
+        },
+        Err(e) => Err(no_category(&e)),
     }
 }
 
-/// `/tickets panel`: posts the **Open a ticket** button in `channel`, once there is a staff
-/// channel for the tickets to go to.
-fn post_panel(ctx: &Context, command: &CommandData, settings: &model::Settings, channel: &str) {
-    if settings.staff_channel.is_none() {
-        let _ = ctx.reply_ephemeral("Pick the staff channel first: `/tickets staff-channel`.");
+fn no_category(e: &HostError) -> String {
+    log_info!("category not made: {} {:?}", e.code, e.detail);
+    format!(
+        "I couldn't make the category ({}). I need Manage Channels and Manage Roles: the owner \
+         grants them in Community settings → Bots.",
+        e.code
+    )
+}
+
+/// Checks a category the staff picked: the bot must see it and `@everyone` should be kept
+/// out. What is wrong goes to `notes`.
+fn check_category(cat: &str, me: &str, notes: &mut Vec<String>) {
+    // The bot lets itself in; refused when it can't see the category at all.
+    let mine = [PermissionOverride::member(me, model::CATEGORY_BOT, 0)];
+    if let Err(e) = channels::set_overrides(cat, &mine, &[]) {
+        log_info!("category {cat}: the bot did not let itself in: {}", e.code);
+    }
+    match channels::overrides(cat) {
+        Ok(list) if model::keeps_everyone_out(&list) => {}
+        Ok(_) => notes.push(format!(
+            "{} lets everyone in: deny View Channel to @everyone there, or every member sees \
+             every ticket.",
+            text::channel(cat)
+        )),
+        Err(_) => notes.push(format!(
+            "I can't see {}: let my role in (View Channel, Send Messages, Manage Channels, \
+             Manage Roles) in its settings.",
+            text::channel(cat)
+        )),
+    }
+}
+
+/// `/tickets panel`: posts the buttons in a channel (here by default).
+fn post_panel(ctx: &Context, command: &CommandData, settings: &Settings) {
+    if settings.types.is_empty() {
+        let _ = ctx.reply_ephemeral("Set tickets up first: `/tickets setup`.");
         return;
     }
+    let channel = id_of(command, "channel").unwrap_or_else(|| ctx.channel_id.clone());
     let title = command.str("title").unwrap_or("Need help?");
-    let body = command.str("text").unwrap_or(
-        "Press the button to open a ticket. You talk with the staff in a direct message with \
-         me, and only the staff read it.",
+    let body = command.str("description").unwrap_or(
+        "Press a button to open a ticket: a private channel where you talk with the staff.",
     );
-    let _ = match messages::send(channel, &text::panel(title, body).build(), None) {
-        Ok(_) => ctx.reply_ephemeral("The panel is posted."),
+    let panel = text::panel(title, body, command.str("button-label"), &settings.types);
+    let _ = match messages::send(&channel, &panel.build(), None) {
+        Ok(_) => ctx.reply_ephemeral(format!(
+            "The panel is posted in {}.",
+            text::channel(&channel)
+        )),
         Err(e) => ctx.reply_ephemeral(format!(
             "I couldn't post there ({}): check that I can see it, send messages and embed links.",
             e.code
         )),
     };
+}
+
+/// Suggestions for `type-remove`'s `name`.
+pub fn autocomplete(bot: &Tickets) -> Vec<Choice> {
+    bot.settings
+        .types
+        .iter()
+        .map(|t| text_choice(t.name.clone(), t.name.clone()))
+        .collect()
 }

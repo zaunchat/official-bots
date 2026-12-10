@@ -1,18 +1,34 @@
 app_id = "chat.zaun.tickets"
 version = "1.0.0"
 name = "Tickets"
-description = "Support tickets: members open one from a panel, then talk with the staff in a private direct message with the bot, relayed to a staff channel. Claim, add or remove members, close with a transcript in a log channel. Set up with /tickets."
-# The panel and the staff channel's cards and copies (embeds); the transcript file in the log
-# channel; a reaction when a message is passed on.
-permissions = ["VIEW_CHANNEL", "SEND_MESSAGES", "EMBED_LINKS", "ATTACH_FILES", "ADD_REACTIONS"]
-# `messages` for members' direct messages and staff replies (both arrive whole without
-# message_content: a DM, and a reply to the bot), and deletions; `dms` for the DMs.
-events = ["messages", "dms"]
+description = "Support tickets as on Discord: members press a panel button, and each ticket gets its own private channel with the staff. Ticket types with their own category and staff role, claim, add or remove members, close and reopen, transcripts in a log channel. Set up with /tickets setup."
+# Ticket channels: made in a category (MANAGE_CHANNELS), each member let in or out with their
+# own permission override (MANAGE_ROLES); renamed when closed and deleted at the end. The
+# panel, welcome and log entries are embeds; the transcript is a file; it is read from the
+# channel's history. A bot may grant in an override only bits it holds, so it holds every bit
+# a ticket's members get (ADD_REACTIONS too).
+permissions = [
+    "VIEW_CHANNEL",
+    "SEND_MESSAGES",
+    "EMBED_LINKS",
+    "ATTACH_FILES",
+    "ADD_REACTIONS",
+    "READ_MESSAGE_HISTORY",
+    "MANAGE_CHANNELS",
+    "MANAGE_ROLES",
+]
+# `channels`: a ticket channel deleted by hand is forgotten.
+events = ["channels"]
 
 [capabilities]
-# Each ticket is a direct message between the member and the bot.
-dms = true
-# The transcript, uploaded as a text file to the log channel when a ticket closes.
+# The transcript reads the ticket channel's messages.
+message_content = true
+# The transcript, uploaded as a Markdown file to the log channel (and the opener's DM).
 attachments = true
-# The settings and the open tickets with their conversation; a ticket is deleted when it closes.
-storage_bytes = 8388608
+# The transcript to the opener when the community turns it on, and the notice to 1.0's
+# ticket members when their tickets closed in the move to channels.
+dms = true
+# Deletes a ticket's channel a few seconds after the staff press Delete.
+timers = true
+# The settings and the tickets whose channel exists (no conversation is stored).
+storage_bytes = 1048576
