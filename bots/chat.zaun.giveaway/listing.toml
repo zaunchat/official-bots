@@ -1,0 +1,27 @@
+# How the bot is presented.
+# Format: https://github.com/zaunchat/zaun-registry/blob/main/schemas/listing.schema.json
+
+publisher = "zaun"
+summary = "Giveaways with an Enter button: a prize, a deadline, live entries, random winners announced. End early, reroll, cancel."
+categories = ["community", "fun"]
+tags = ["giveaway", "giveaways", "raffle", "contest", "prize", "random", "buttons"]
+license = "MIT OR Apache-2.0"
+icon = "icon.png"
+
+[source]
+repo = "https://github.com/zaunchat/official-bots"
+
+[links]
+docs = "https://github.com/zaunchat/official-bots/tree/main/sources/giveaway"
+support = "https://github.com/zaunchat/official-bots/issues"
+
+[[commands]]
+name = "giveaway"
+description = "Start, end, reroll, cancel and list giveaways (for those who manage the community)."
+
+[why]
+VIEW_CHANNEL = "To see the channel where a giveaway is posted."
+SEND_MESSAGES = "To post a giveaway in the channel picked, and to announce its winners there."
+EMBED_LINKS = "The giveaway is shown as an embed with its prize, deadline, winners and entries."
+timers = "To end each giveaway at its deadline, and to update the entry count on its card."
+storage_bytes = "Keeps running giveaways and who entered, so they survive restarts, and ended ones for 7 days for rerolls."

@@ -62,6 +62,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "giveaway"
+version = "1.0.0"
+dependencies = [
+ "getrandom",
+ "serde",
+ "serde_json",
+ "zaun-bot",
+]
+
+[[package]]
 name = "hashbrown"
 version = "0.17.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"

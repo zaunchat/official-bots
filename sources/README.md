@@ -13,6 +13,7 @@ official registry:
 | [Moderation](moderation/) | `chat.zaun.moderation` | kept warnings with escalation, timeouts, kicks and bans with reasons, `/purge`, a mod log |
 | [Quran](quran/) | `chat.zaun.quran` | `/ayah`, `/surah`, `/search`, `/random`, a daily aya, and `/recite` in voice, from quran.com |
 | [Tickets](tickets/) | `chat.zaun.tickets` | support tickets as direct messages with the bot, relayed to a private staff channel |
+| [Giveaway](giveaway/) | `chat.zaun.giveaway` | `/giveaway start` with an Enter button; winners drawn at random at the deadline; end early, reroll, cancel, list |
 
 ## How a bot is laid out
 

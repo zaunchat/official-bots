@@ -1,0 +1,14 @@
+app_id = "chat.zaun.giveaway"
+version = "1.0.0"
+name = "Giveaway"
+description = "Giveaways with an Enter button: /giveaway start with a prize, a duration and how many win, optionally for one role. Live entry count, winners drawn at random when it ends, announced in the channel. End early, reroll, cancel and list. Survives restarts."
+# Posts the giveaway card (an embed with an Enter button) where it is started or in the channel
+# picked, edits it as entries come in and when it ends, and announces the winners there.
+permissions = ["VIEW_CHANNEL", "SEND_MESSAGES", "EMBED_LINKS"]
+
+[capabilities]
+# To end each giveaway at its deadline, and to update the entry count on the card now and then.
+timers = true
+# Running giveaways and their entrants (ids and names), and ended ones for 7 days so they can be
+# rerolled; then everything about them is deleted.
+storage_bytes = 16777216

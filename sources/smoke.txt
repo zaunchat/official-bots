@@ -89,3 +89,18 @@ host enable chat.zaun.tickets
 run tickets [{"name":"show","type":1}] => Categories:\*\* Support, Report
 run tickets [{"name":"panel","type":1,"options":[{"name":"channel","type":7,"value":"{channel}"}]}] => The panel is posted
 run ticket [{"name":"list","type":1}] => No open tickets
+
+# Giveaway: start one for 15 s here, enter and leave, and wait for it to end with nobody in
+# it; a bad duration; then one with an entry that survives a restart and draws its winner.
+run giveaway [{"name":"start","type":1,"options":[{"name":"prize","type":3,"value":"A mug"},{"name":"duration","type":3,"value":"15s"},{"name":"winners","type":4,"value":1}]}] => Giveaway #[0-9]+ · ends
+click {msg} {cid:e:} => You're in giveaway #[0-9]+ for \*\*A mug\*\* \(1 entry\)
+click {msg} {cid:l:} => You left giveaway
+run giveaway [{"name":"start","type":1,"options":[{"name":"prize","type":3,"value":"x"},{"name":"duration","type":3,"value":"45d"},{"name":"winners","type":4,"value":1}]}] => the longest giveaway is 30 days
+run giveaway [{"name":"list","type":1}] => A mug · 1 winner
+await 40 => Nobody entered.*A mug
+run giveaway [{"name":"start","type":1,"options":[{"name":"prize","type":3,"value":"A pen"},{"name":"duration","type":3,"value":"40s"},{"name":"winners","type":4,"value":2}]}] => Giveaway #[0-9]+ · ends
+click {msg} {cid:e:} => You're in giveaway
+host disable chat.zaun.giveaway
+host enable chat.zaun.giveaway
+run giveaway [{"name":"list","type":1}] => A pen · 2 winners
+await 70 => Congratulations.*A pen
