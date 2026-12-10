@@ -2,6 +2,8 @@
 //! log channel (and the opener, when the community wants). Only the text is kept; files are
 //! named, not copied. No host calls here.
 
+use zaun_bot::time::utc as clock;
+
 use crate::model::{Ticket, tag};
 
 /// The most messages a transcript holds; older ones are counted, not written.
@@ -94,25 +96,6 @@ pub fn render(
     out
 }
 
-/// `2026-12-09 14:05 UTC` for `ms` since the epoch.
-#[must_use]
-pub fn clock(ms: u64) -> String {
-    let secs = ms / 1000;
-    let days = i64::try_from(secs / 86_400).unwrap_or(0);
-    let (hh, mm) = ((secs % 86_400) / 3600, (secs % 3600) / 60);
-    // Civil date from days since 1970-01-01 (Howard Hinnant's algorithm).
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    let y = yoe + era * 400 + i64::from(m <= 2);
-    format!("{y:04}-{m:02}-{d:02} {hh:02}:{mm:02} UTC")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -174,6 +157,7 @@ mod tests {
         assert_eq!(file_name(42), "ticket-0042.md");
     }
 
+    /// The SDK's clock writes dates as this bot always has (`2026-12-09 14:05 UTC`).
     #[test]
     fn clock_reads_utc() {
         assert_eq!(clock(0), "1970-01-01 00:00 UTC");

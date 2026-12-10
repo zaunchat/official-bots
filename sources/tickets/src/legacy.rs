@@ -10,7 +10,7 @@
 use serde::Deserialize;
 
 use crate::model::{Settings, slug};
-use crate::transcript::clock;
+use zaun_bot::time::utc as clock;
 
 /// 1.0's settings, under `settings`.
 #[derive(Debug, Clone, Default, Deserialize)]

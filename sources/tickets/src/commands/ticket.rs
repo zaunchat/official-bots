@@ -4,16 +4,15 @@
 //! - In a ticket's channel: `close [reason]` (its members and the staff); `claim`, `add`,
 //!   `remove`, `rename`, `reopen`, `transcript` and `delete` (the staff).
 
+use zaun_bot::framework::HandlerResult;
 use zaun_bot::prelude::*;
-use zaun_bot::types::OptionKind;
 
 use crate::{Tickets, tickets};
 
 pub const NAME: &str = "ticket";
 
-pub fn definition() -> ApplicationCommand {
-    let member =
-        |what: &str| CommandOptionBuilder::new(OptionKind::User, "member", what).required();
+pub fn definition() -> SlashCommand {
+    let member = |what: &str| CommandOptionBuilder::user("member", what).required();
     SlashCommand::new(NAME, "Open a ticket, or work on this one")
         .sub_command(
             SubCommand::new("open", "Open a ticket")
@@ -54,42 +53,27 @@ pub fn definition() -> ApplicationCommand {
             "delete",
             "Staff: delete this closed ticket's channel",
         ))
-        .build()
 }
 
-pub fn run(bot: &mut Tickets, ctx: &Context, command: &CommandData) {
-    let sub = command.sub_command.as_deref().unwrap_or_default();
-    if sub == "open" {
-        open(bot, ctx, command);
-        return;
-    }
-    let Some(n) = tickets::here(bot, ctx) else {
-        let _ = ctx.reply_ephemeral("Use this in a ticket's channel.");
-        return;
-    };
-    let member = || command.resolved.members.first().cloned();
-    match sub {
-        "close" => {
-            let reason = command.str("reason").map(str::to_owned);
-            tickets::close(bot, ctx, n, reason);
-        }
+pub fn run(bot: &mut Tickets, ctx: &Context, command: &CommandData) -> HandlerResult {
+    let n = tickets::here(bot, ctx).ok_or("Use this in a ticket's channel.")?;
+    match command.sub_command.as_deref().unwrap_or_default() {
+        "close" => tickets::close(bot, ctx, n, command.str("reason").map(str::to_owned)),
         "claim" => tickets::claim(bot, ctx, n),
-        "add" | "remove" => match member() {
-            Some(m) => tickets::add_or_remove(bot, ctx, n, &m, sub == "add"),
-            None => {
-                let _ = ctx.reply_ephemeral("Pick a member.");
-            }
-        },
+        sub @ ("add" | "remove") => {
+            let member = command.member("member").ok_or("Pick a member.")?;
+            tickets::add_or_remove(bot, ctx, n, member, sub == "add")
+        }
         "rename" => tickets::rename(bot, ctx, n, command.str("name").unwrap_or_default()),
         "reopen" => tickets::reopen(bot, ctx, n),
         "transcript" => tickets::file_transcript(bot, ctx, n),
         "delete" => tickets::delete(bot, ctx, n),
-        _ => {}
+        _ => Ok(()),
     }
 }
 
 /// `/ticket open`: the type picked (else the first), the reason given (else the form).
-fn open(bot: &mut Tickets, ctx: &Context, command: &CommandData) {
+pub fn open(bot: &mut Tickets, ctx: &Context, command: &CommandData) -> HandlerResult {
     let picked = command.str("type").unwrap_or_default();
     let kind = bot
         .settings
@@ -97,11 +81,8 @@ fn open(bot: &mut Tickets, ctx: &Context, command: &CommandData) {
         .iter()
         .find(|t| t.key == picked || t.name.eq_ignore_ascii_case(picked))
         .or_else(|| bot.settings.types.first())
-        .map(|t| t.key.clone());
-    let Some(kind) = kind else {
-        let _ = ctx.reply_ephemeral("Tickets aren't set up yet: ask the staff.");
-        return;
-    };
+        .map(|t| t.key.clone())
+        .ok_or("Tickets aren't set up yet: ask the staff.")?;
     match command
         .str("reason")
         .map(str::trim)
@@ -110,13 +91,14 @@ fn open(bot: &mut Tickets, ctx: &Context, command: &CommandData) {
         Some(reason) => {
             let _ = ctx.defer(true);
             tickets::open(bot, ctx, &kind, reason.to_owned());
+            Ok(())
         }
         None => crate::components::open::show_form(bot, ctx, &kind),
     }
 }
 
 /// Suggestions for `open`'s `type`.
-pub fn autocomplete(bot: &Tickets) -> Vec<Choice> {
+pub fn autocomplete(bot: &mut Tickets, _: &Context, _: &CommandData) -> Vec<Choice> {
     bot.settings
         .types
         .iter()

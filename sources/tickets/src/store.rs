@@ -6,14 +6,14 @@
 //! - `t:<number>`: each of those tickets, deleted with its channel.
 //!
 //! 1.0's keys (`settings`, `open`, `ticket:<number>`) are read once by [`crate::migrate`] and
-//! then deleted.
+//! then deleted. The keys have no prefix (the SDK's [`Store`] with an empty namespace).
 
 use std::collections::BTreeMap;
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
+use zaun_bot::kv::Store;
 use zaun_bot::log_info;
-use zaun_bot::storage;
 
 use crate::model::Ticket;
 
@@ -38,12 +38,14 @@ pub fn old_ticket_key(n: u32) -> String {
     format!("ticket:{n}")
 }
 
+/// The bot's storage, keys as they are.
+fn store() -> Store {
+    Store::new("")
+}
+
 /// Reads `key`; none when it is missing or unreadable.
 pub fn load<T: DeserializeOwned>(key: &str) -> Option<T> {
-    storage::get(key)
-        .ok()
-        .flatten()
-        .and_then(|b| serde_json::from_slice(&b).ok())
+    store().load(key).ok().flatten()
 }
 
 /// Writes `value` under `key`.
@@ -51,13 +53,12 @@ pub fn load<T: DeserializeOwned>(key: &str) -> Option<T> {
 /// # Errors
 /// Why it was not saved (the storage is full or not granted).
 pub fn save<T: Serialize>(key: &str, value: &T) -> Result<(), String> {
-    let bytes = serde_json::to_vec(value).map_err(|e| e.to_string())?;
-    storage::set(key, &bytes).map_err(|e| e.code)
+    store().save(key, value).map_err(|e| e.code)
 }
 
 /// Deletes `key`.
 pub fn delete(key: &str) {
-    let _ = storage::delete(key);
+    let _ = store().delete(key);
 }
 
 /// The next ticket number, saved before the ticket is made so it is never given twice.

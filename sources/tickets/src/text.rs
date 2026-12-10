@@ -1,36 +1,17 @@
 //! The bot's panels, ticket messages and log entries, kept apart from the logic so they read
 //! as a whole. The buttons' ids are named in `components`.
 
+//!
+//! The colours are the SDK's: violet for the panel, an open ticket and an opening in the log;
+//! green for a closing; orange for a claim or a reopening; gray for a closed ticket; red for a
+//! deletion.
+
 use zaun_bot::prelude::*;
+use zaun_bot::text::color::{GRAY, VIOLET};
+use zaun_bot::text::truncate as cut;
 
 use crate::components::ids;
 use crate::model::{Naming, Settings, Status, Ticket, TicketType, tag};
-
-/// The panel, an open ticket, and a ticket opening in the log.
-pub const VIOLET: u32 = 0x0070_48e8;
-/// A ticket closing in the log.
-pub const GREEN: u32 = 0x002f_9e44;
-/// A ticket claimed or reopened.
-pub const ORANGE: u32 = 0x00f0_8c00;
-/// A closed ticket.
-pub const GRAY: u32 = 0x0086_8e96;
-/// A ticket being deleted.
-pub const RED: u32 = 0x00e0_3131;
-
-/// `<#id>`: a channel, as a link.
-pub fn channel(id: &str) -> String {
-    format!("<#{id}>")
-}
-
-/// `text`, cut to `max` characters with `…` when it is longer.
-pub fn cut(text: &str, max: usize) -> String {
-    if text.chars().count() <= max {
-        return text.to_owned();
-    }
-    let mut s: String = text.chars().take(max.saturating_sub(1)).collect();
-    s.push('…');
-    s
-}
 
 /// The panel members open tickets from: one button per type (one `label` button when
 /// there is a single type).
@@ -165,7 +146,9 @@ pub fn settings(s: &Settings, open: usize, closed: usize) -> String {
                 format!(
                     "\n- **{}**: category {}, staff {}",
                     t.name,
-                    t.category.as_deref().map_or("not set".to_owned(), channel),
+                    t.category
+                        .as_deref()
+                        .map_or("not set".to_owned(), mention::channel),
                     role(t.staff_role.as_ref())
                 )
             })
@@ -182,7 +165,7 @@ pub fn settings(s: &Settings, open: usize, closed: usize) -> String {
         role(s.staff_role.as_ref()),
         s.log_channel
             .as_deref()
-            .map_or("not set".to_owned(), channel),
+            .map_or("not set".to_owned(), mention::channel),
         s.limit,
         if s.dm_transcript { "yes" } else { "no" },
     )

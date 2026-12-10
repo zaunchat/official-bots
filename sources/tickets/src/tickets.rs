@@ -8,19 +8,22 @@
 //! without one, the bot sets all of them on the channel.
 
 use zaun_bot::channel_admin::{ChannelEdit, NewChannel, OverrideTarget, channels};
+use zaun_bot::framework::{HandlerResult, ensure};
 use zaun_bot::prelude::*;
+use zaun_bot::text::color::{GRAY, GREEN, ORANGE, RED, VIOLET};
+use zaun_bot::text::truncate as cut;
+use zaun_bot::time::now_ms as now;
 use zaun_bot::{community, messages, timers};
 
 use crate::model::{self, Status, Ticket, tag};
-use crate::text::{self, GRAY, GREEN, ORANGE, RED, VIOLET, cut};
-use crate::{Tickets, now, store, transcript};
+use crate::{Tickets, store, text, transcript};
 
 /// How long a deleted ticket's channel stays, so its members see why it goes.
 pub const DELETE_AFTER_MS: u64 = 5_000;
 /// The timer that deletes ticket `n`'s channel.
 pub const DELETE_TAG: &str = "delete:";
 /// `ADMINISTRATOR` or `MANAGE_CHANNELS`: members whose roles give either are staff everywhere.
-const MANAGER: u64 = (1 << 12) | (1 << 1);
+const MANAGER: Permissions = Permissions::ADMINISTRATOR.union(Permissions::MANAGE_CHANNELS);
 
 /// Answers the member, after a [`Context::defer`] when there was one.
 pub fn answer(ctx: &Context, deferred: bool, text: impl Into<String>) {
@@ -40,9 +43,15 @@ pub fn is_staff(bot: &Tickets, member: &Member, kind: &str) -> bool {
         return true;
     }
     community::list_roles().is_ok_and(|all| {
-        all.iter()
-            .any(|r| roles.contains(&r.role_id) && r.permissions & MANAGER != 0)
+        all.iter().any(|r| {
+            roles.contains(&r.role_id) && Permissions::from_bits(r.permissions).intersects(MANAGER)
+        })
     })
+}
+
+/// Ticket `n`, as it is now.
+fn get(bot: &Tickets, n: u32) -> Result<Ticket, &'static str> {
+    bot.tickets.get(&n).cloned().ok_or("This ticket is gone.")
 }
 
 /// The ticket whose channel the interaction came from.
@@ -72,7 +81,7 @@ pub fn open(bot: &mut Tickets, ctx: &Context, kind: &str, reason: String) {
             .tickets
             .values()
             .filter(|t| t.opener == opener && t.kind == kind && t.status == Status::Open)
-            .map(|t| text::channel(&t.channel))
+            .map(|t| mention::channel(&t.channel))
             .collect();
         answer(
             ctx,
@@ -165,7 +174,7 @@ pub fn open(bot: &mut Tickets, ctx: &Context, kind: &str, reason: String) {
         &[
             format!("**Opened by:** {}", mention::member(&opener)),
             format!("**Type:** {}", t_kind.name),
-            format!("**Channel:** {}", text::channel(&channel)),
+            format!("**Channel:** {}", mention::channel(&channel)),
             format!("**Reason:** {}", cut(&t.reason, 500)),
         ],
         None,
@@ -178,7 +187,7 @@ pub fn open(bot: &mut Tickets, ctx: &Context, kind: &str, reason: String) {
     answer(
         ctx,
         true,
-        format!("Your ticket is open: {}.{note}", text::channel(&channel)),
+        format!("Your ticket is open: {}.{note}", mention::channel(&channel)),
     );
 }
 
@@ -192,19 +201,13 @@ fn refresh_welcome(bot: &Tickets, t: &Ticket) {
 }
 
 /// A staff member takes ticket `n` on.
-pub fn claim(bot: &mut Tickets, ctx: &Context, n: u32) {
-    let Some(mut t) = bot.tickets.get(&n).cloned() else {
-        let _ = ctx.reply_ephemeral("This ticket is gone.");
-        return;
-    };
-    if !is_staff(bot, &ctx.member, &t.kind) {
-        let _ = ctx.reply_ephemeral("Only the staff can claim tickets.");
-        return;
-    }
-    if let Err(why) = t.claim(&ctx.member.member_id) {
-        let _ = ctx.reply_ephemeral(why);
-        return;
-    }
+pub fn claim(bot: &mut Tickets, ctx: &Context, n: u32) -> HandlerResult {
+    let mut t = get(bot, n)?;
+    ensure(
+        is_staff(bot, &ctx.member, &t.kind),
+        "Only the staff can claim tickets.",
+    )?;
+    t.claim(&ctx.member.member_id)?;
     let _ = ctx.reply(text::notice(
         ORANGE,
         format!(
@@ -224,6 +227,7 @@ pub fn claim(bot: &mut Tickets, ctx: &Context, n: u32) {
         None,
     );
     bot.save(t);
+    Ok(())
 }
 
 /// Who may close ticket `t`: the staff, and its members.
@@ -232,38 +236,26 @@ fn may_close(bot: &Tickets, member: &Member, t: &Ticket) -> bool {
 }
 
 /// Asks the member who pressed Close to confirm.
-pub fn ask_close(bot: &Tickets, ctx: &Context, n: u32) {
-    match bot.tickets.get(&n) {
-        Some(t) if t.status != Status::Open => {
-            let _ = ctx.reply_ephemeral("This ticket is already closed.");
-        }
-        Some(t) if may_close(bot, &ctx.member, t) => {
-            let _ = ctx.reply_ephemeral(text::confirm_close(n));
-        }
-        Some(_) => {
-            let _ = ctx.reply_ephemeral("Only the staff and the ticket's members can close it.");
-        }
-        None => {
-            let _ = ctx.reply_ephemeral("This ticket is gone.");
-        }
-    }
+pub fn ask_close(bot: &Tickets, ctx: &Context, n: u32) -> HandlerResult {
+    let t = get(bot, n)?;
+    ensure(t.status == Status::Open, "This ticket is already closed.")?;
+    ensure(
+        may_close(bot, &ctx.member, &t),
+        "Only the staff and the ticket's members can close it.",
+    )?;
+    let _ = ctx.reply_ephemeral(text::confirm_close(n));
+    Ok(())
 }
 
 /// Closes ticket `n`: its members keep reading but no longer write, the channel is renamed
 /// `closed-0042`, and the staff get Reopen, Transcript and Delete.
-pub fn close(bot: &mut Tickets, ctx: &Context, n: u32, reason: Option<String>) {
-    let Some(mut t) = bot.tickets.get(&n).cloned() else {
-        let _ = ctx.reply_ephemeral("This ticket is gone.");
-        return;
-    };
-    if !may_close(bot, &ctx.member, &t) {
-        let _ = ctx.reply_ephemeral("Only the staff and the ticket's members can close it.");
-        return;
-    }
-    if let Err(why) = t.close(&ctx.member.member_id, reason, now()) {
-        let _ = ctx.reply_ephemeral(why);
-        return;
-    }
+pub fn close(bot: &mut Tickets, ctx: &Context, n: u32, reason: Option<String>) -> HandlerResult {
+    let mut t = get(bot, n)?;
+    ensure(
+        may_close(bot, &ctx.member, &t),
+        "Only the staff and the ticket's members can close it.",
+    )?;
+    t.close(&ctx.member.member_id, reason, now())?;
     let _ = ctx.defer(true);
     set_member_overrides(&t);
     if let Err(e) = ChannelEdit::new()
@@ -290,6 +282,7 @@ pub fn close(bot: &mut Tickets, ctx: &Context, n: u32, reason: Option<String>) {
     );
     bot.save(t);
     answer(ctx, true, format!("Closed ticket {}.", tag(n)));
+    Ok(())
 }
 
 /// Sets each member's override for the ticket's state. Failures are logged.
@@ -306,19 +299,13 @@ fn set_member_overrides(t: &Ticket) {
 }
 
 /// Opens closed ticket `n` again (staff).
-pub fn reopen(bot: &mut Tickets, ctx: &Context, n: u32) {
-    let Some(mut t) = bot.tickets.get(&n).cloned() else {
-        let _ = ctx.reply_ephemeral("This ticket is gone.");
-        return;
-    };
-    if !is_staff(bot, &ctx.member, &t.kind) {
-        let _ = ctx.reply_ephemeral("Only the staff can reopen tickets.");
-        return;
-    }
-    if let Err(why) = t.reopen() {
-        let _ = ctx.reply_ephemeral(why);
-        return;
-    }
+pub fn reopen(bot: &mut Tickets, ctx: &Context, n: u32) -> HandlerResult {
+    let mut t = get(bot, n)?;
+    ensure(
+        is_staff(bot, &ctx.member, &t.kind),
+        "Only the staff can reopen tickets.",
+    )?;
+    t.reopen()?;
     let _ = ctx.defer(false);
     set_member_overrides(&t);
     let name = bot.settings.channel_name(n, &t.opener_name);
@@ -344,18 +331,16 @@ pub fn reopen(bot: &mut Tickets, ctx: &Context, n: u32) {
         None,
     );
     bot.save(t);
+    Ok(())
 }
 
 /// Files ticket `n`'s transcript in the log channel now (staff), or here without one.
-pub fn file_transcript(bot: &Tickets, ctx: &Context, n: u32) {
-    let Some(t) = bot.tickets.get(&n).cloned() else {
-        let _ = ctx.reply_ephemeral("This ticket is gone.");
-        return;
-    };
-    if !is_staff(bot, &ctx.member, &t.kind) {
-        let _ = ctx.reply_ephemeral("Only the staff can save a transcript.");
-        return;
-    }
+pub fn file_transcript(bot: &Tickets, ctx: &Context, n: u32) -> HandlerResult {
+    let t = get(bot, n)?;
+    ensure(
+        is_staff(bot, &ctx.member, &t.kind),
+        "Only the staff can save a transcript.",
+    )?;
     let _ = ctx.defer(true);
     let file = build_transcript(bot, &t);
     let target = bot
@@ -381,7 +366,7 @@ pub fn file_transcript(bot: &Tickets, ctx: &Context, n: u32) {
         Ok(_) => answer(
             ctx,
             true,
-            format!("The transcript is in {}.", text::channel(&target)),
+            format!("The transcript is in {}.", mention::channel(&target)),
         ),
         Err(code) => answer(
             ctx,
@@ -389,6 +374,7 @@ pub fn file_transcript(bot: &Tickets, ctx: &Context, n: u32) {
             format!("I couldn't post the transcript ({code})."),
         ),
     }
+    Ok(())
 }
 
 /// Uploads a transcript file to `channel`; the attachment id.
@@ -467,23 +453,15 @@ pub fn build_transcript(bot: &Tickets, t: &Ticket) -> String {
 }
 
 /// Starts deleting closed ticket `n` (staff): a notice now, the channel in a few seconds.
-pub fn delete(bot: &mut Tickets, ctx: &Context, n: u32) {
-    let Some(mut t) = bot.tickets.get(&n).cloned() else {
-        let _ = ctx.reply_ephemeral("This ticket is gone.");
-        return;
-    };
-    if !is_staff(bot, &ctx.member, &t.kind) {
-        let _ = ctx.reply_ephemeral("Only the staff can delete tickets.");
-        return;
-    }
-    if let Err(why) = t.delete() {
-        let _ = ctx.reply_ephemeral(why);
-        return;
-    }
-    if let Err(e) = timers::after(DELETE_AFTER_MS, &format!("{DELETE_TAG}{n}")) {
-        let _ = ctx.reply_ephemeral(format!("I couldn't start the deletion ({}).", e.code));
-        return;
-    }
+pub fn delete(bot: &mut Tickets, ctx: &Context, n: u32) -> HandlerResult {
+    let mut t = get(bot, n)?;
+    ensure(
+        is_staff(bot, &ctx.member, &t.kind),
+        "Only the staff can delete tickets.",
+    )?;
+    t.delete()?;
+    timers::after(DELETE_AFTER_MS, &format!("{DELETE_TAG}{n}"))
+        .map_err(|e| format!("I couldn't start the deletion ({}).", e.code))?;
     let _ = ctx.reply(text::notice(
         RED,
         format!(
@@ -493,6 +471,7 @@ pub fn delete(bot: &mut Tickets, ctx: &Context, n: u32) {
         ),
     ));
     bot.save(t);
+    Ok(())
 }
 
 /// The timer fired: files the transcript (log channel, and the opener when the community
@@ -569,15 +548,18 @@ fn send_to_opener(t: &Ticket, file: String) {
 }
 
 /// Adds `member` to ticket `n` (`add`), or takes them out (staff).
-pub fn add_or_remove(bot: &mut Tickets, ctx: &Context, n: u32, member: &Member, add: bool) {
-    let Some(mut t) = bot.tickets.get(&n).cloned() else {
-        let _ = ctx.reply_ephemeral("This ticket is gone.");
-        return;
-    };
-    if !is_staff(bot, &ctx.member, &t.kind) {
-        let _ = ctx.reply_ephemeral("Only the staff can add or remove members.");
-        return;
-    }
+pub fn add_or_remove(
+    bot: &mut Tickets,
+    ctx: &Context,
+    n: u32,
+    member: &Member,
+    add: bool,
+) -> HandlerResult {
+    let mut t = get(bot, n)?;
+    ensure(
+        is_staff(bot, &ctx.member, &t.kind),
+        "Only the staff can add or remove members.",
+    )?;
     let id = member.member_id.clone();
     let result = if add {
         if t.has_member(&id) {
@@ -621,10 +603,9 @@ pub fn add_or_remove(bot: &mut Tickets, ctx: &Context, n: u32, member: &Member, 
             ));
             refresh_welcome(bot, &t);
             bot.save(t);
+            Ok(())
         }
-        Err(why) => {
-            let _ = ctx.reply_ephemeral(why);
-        }
+        Err(why) => Err(why.into()),
     }
 }
 
@@ -641,24 +622,20 @@ fn refusal(e: &HostError, name: &str) -> String {
 }
 
 /// Renames ticket `n`'s channel (staff).
-pub fn rename(bot: &mut Tickets, ctx: &Context, n: u32, name: &str) {
-    let Some(t) = bot.tickets.get(&n) else {
-        let _ = ctx.reply_ephemeral("This ticket is gone.");
-        return;
-    };
-    if !is_staff(bot, &ctx.member, &t.kind) {
-        let _ = ctx.reply_ephemeral("Only the staff can rename tickets.");
-        return;
-    }
+pub fn rename(bot: &mut Tickets, ctx: &Context, n: u32, name: &str) -> HandlerResult {
+    let t = get(bot, n)?;
+    ensure(
+        is_staff(bot, &ctx.member, &t.kind),
+        "Only the staff can rename tickets.",
+    )?;
     let name = model::slug(name, 100);
-    if name.is_empty() {
-        let _ = ctx.reply_ephemeral("Give a name with a letter or a digit.");
-        return;
-    }
-    let _ = match ChannelEdit::new().name(name.clone()).apply(&t.channel) {
-        Ok(_) => ctx.reply_ephemeral(format!("Renamed to #{name}.")),
-        Err(e) => ctx.reply_ephemeral(format!("I couldn't rename it ({}).", e.code)),
-    };
+    ensure(!name.is_empty(), "Give a name with a letter or a digit.")?;
+    ChannelEdit::new()
+        .name(name.clone())
+        .apply(&t.channel)
+        .map_err(|e| format!("I couldn't rename it ({}).", e.code))?;
+    let _ = ctx.reply_ephemeral(format!("Renamed to #{name}."));
+    Ok(())
 }
 
 /// An entry in the log channel, with the transcript when `file` is given. Nothing when no

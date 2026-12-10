@@ -485,6 +485,8 @@ name = "zaun-bot"
 version = "0.6.0"
 source = "git+https://github.com/zaunchat/zaun-bot?rev=ee900ae2fa5b496f0cdcca74ff15fea0d5a3795c#ee900ae2fa5b496f0cdcca74ff15fea0d5a3795c"
 dependencies = [
+ "serde",
+ "serde_json",
  "wit-bindgen",
 ]
 

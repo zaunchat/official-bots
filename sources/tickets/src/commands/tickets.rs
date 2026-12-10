@@ -6,29 +6,29 @@
 //! answers are shown only to whoever asked.
 
 use zaun_bot::channel_admin::{NewChannel, PermissionOverride, channels};
+use zaun_bot::framework::HandlerResult;
 use zaun_bot::messages;
 use zaun_bot::prelude::*;
-use zaun_bot::types::{OptionKind, OptionValue};
+use zaun_bot::text::truncate;
 
 use crate::model::{self, Naming, Settings, Status};
-use crate::text::{self, cut};
+use crate::text;
 use crate::{Tickets, store};
 
 pub const NAME: &str = "tickets";
-/// `MANAGE_COMMUNITY`: who sets tickets up.
-const MANAGE_COMMUNITY: u64 = 1 << 3;
 
 fn channel_opt(name: &str, what: &str) -> CommandOptionBuilder {
-    CommandOptionBuilder::new(OptionKind::Channel, name, what)
+    CommandOptionBuilder::channel(name, what)
 }
 
 fn role_opt(name: &str, what: &str) -> CommandOptionBuilder {
-    CommandOptionBuilder::new(OptionKind::Role, name, what)
+    CommandOptionBuilder::role(name, what)
 }
 
-pub fn definition() -> ApplicationCommand {
+pub fn definition() -> SlashCommand {
     SlashCommand::new(NAME, "Set up tickets")
-        .default_member_permissions(MANAGE_COMMUNITY)
+        // Who sets tickets up.
+        .default_member_permissions(Permissions::MANAGE_COMMUNITY.bits())
         .sub_command(
             SubCommand::new("setup", "Make or pick the category ticket channels go in")
                 .option(
@@ -89,9 +89,8 @@ pub fn definition() -> ApplicationCommand {
             ),
         )
         .sub_command(
-            SubCommand::new("dm-transcript", "Also send the opener the transcript").option(
-                CommandOptionBuilder::new(OptionKind::Boolean, "send", "Yes or no").required(),
-            ),
+            SubCommand::new("dm-transcript", "Also send the opener the transcript")
+                .option(CommandOptionBuilder::boolean("send", "Yes or no").required()),
         )
         .sub_command(
             SubCommand::new("panel", "Post the buttons members open tickets with")
@@ -106,30 +105,25 @@ pub fn definition() -> ApplicationCommand {
                 ),
         )
         .sub_command(SubCommand::new("show", "Show the settings"))
-        .build()
 }
 
 /// A channel or role option's id.
 fn id_of(command: &CommandData, name: &str) -> Option<String> {
-    match command.value(name) {
-        Some(OptionValue::Id(id)) => Some(id.clone()),
-        _ => None,
-    }
+    command.id(name).map(str::to_owned)
 }
 
-pub fn run(bot: &mut Tickets, ctx: &Context, command: &CommandData) {
-    let sub = command.sub_command.as_deref().unwrap_or_default();
+/// The settings as they will be: only those who manage the community reach this command (the
+/// host checks), so whoever uses it is staff on every ticket from now on.
+fn next_settings(bot: &Tickets, ctx: &Context) -> Settings {
     let mut next = bot.settings.clone();
-    // Only those who manage the community reach this command (the host checks): they are
-    // staff on every ticket from now on.
     next.remember_admin(&ctx.member.member_id);
-    let answer = match sub {
-        "setup" => {
-            let _ = ctx.defer(true);
-            let said = setup(bot, &mut next, command);
-            finish(bot, ctx, next, said, true);
-            return;
-        }
+    next
+}
+
+/// The sub-commands that change one setting.
+pub fn run(bot: &mut Tickets, ctx: &Context, command: &CommandData) -> HandlerResult {
+    let mut next = next_settings(bot, ctx);
+    let answer = match command.sub_command.as_deref().unwrap_or_default() {
         "type" => {
             let name = command.str("name").unwrap_or_default();
             match next.set_type(
@@ -168,7 +162,12 @@ pub fn run(bot: &mut Tickets, ctx: &Context, command: &CommandData) {
             next.log_channel = id_of(command, "channel");
             next.log_channel.as_deref().map_or_else(
                 || "No log: transcripts are kept nowhere.".to_owned(),
-                |c| format!("Opens, closes and transcripts go to {}.", text::channel(c)),
+                |c| {
+                    format!(
+                        "Opens, closes and transcripts go to {}.",
+                        mention::channel(c)
+                    )
+                },
             )
         }
         "naming" => {
@@ -200,26 +199,25 @@ pub fn run(bot: &mut Tickets, ctx: &Context, command: &CommandData) {
                 "Openers don't get the transcript.".into()
             }
         }
-        "panel" => {
-            post_panel(ctx, command, &bot.settings);
-            return;
-        }
-        "show" => {
-            let open = bot
-                .tickets
-                .values()
-                .filter(|t| t.status == Status::Open)
-                .count();
-            let _ = ctx.reply_ephemeral(text::settings(
-                &bot.settings,
-                open,
-                bot.tickets.len() - open,
-            ));
-            return;
-        }
-        _ => return,
+        _ => return Ok(()),
     };
     finish(bot, ctx, next, answer, false);
+    Ok(())
+}
+
+/// `/tickets show`: the settings and how many tickets there are.
+pub fn show(bot: &mut Tickets, ctx: &Context, _: &CommandData) -> HandlerResult {
+    let open = bot
+        .tickets
+        .values()
+        .filter(|t| t.status == Status::Open)
+        .count();
+    let _ = ctx.reply_ephemeral(text::settings(
+        &bot.settings,
+        open,
+        bot.tickets.len() - open,
+    ));
+    Ok(())
 }
 
 /// Saves the settings and answers.
@@ -239,7 +237,17 @@ fn finish(bot: &mut Tickets, ctx: &Context, next: Settings, answer: String, defe
 
 /// `/tickets setup`: the type (Support by default), its category (made when none is given:
 /// `@everyone` kept out, the bot and the staff role let in), its staff role, the log channel.
-fn setup(bot: &Tickets, next: &mut Settings, command: &CommandData) -> String {
+/// Making a category takes a few seconds: the member sees "thinking" meanwhile.
+pub fn setup(bot: &mut Tickets, ctx: &Context, command: &CommandData) -> HandlerResult {
+    let mut next = next_settings(bot, ctx);
+    let _ = ctx.defer(true);
+    let said = set_up(bot, &mut next, command);
+    finish(bot, ctx, next, said, true);
+    Ok(())
+}
+
+/// What `/tickets setup` changes in `next`, and its answer.
+fn set_up(bot: &Tickets, next: &mut Settings, command: &CommandData) -> String {
     let Some(me) = bot.me.clone() else {
         return "I'm still starting. Try again in a moment.".into();
     };
@@ -268,7 +276,7 @@ fn setup(bot: &Tickets, next: &mut Settings, command: &CommandData) -> String {
     let _ = next.set_type(name, Some(category.clone()), None);
     let mut out = format!(
         "**{name}** tickets go in {}. Post the panel with `/tickets panel`.",
-        text::channel(&category)
+        mention::channel(&category)
     );
     for n in notes {
         out.push_str("\n- ");
@@ -286,7 +294,7 @@ fn make_category(
     staff: &[String],
     notes: &mut Vec<String>,
 ) -> Result<String, String> {
-    let title = cut(&format!("{name} tickets"), 100);
+    let title = truncate(&format!("{name} tickets"), 100);
     let make = |staff: &[String]| {
         NewChannel::category(title.clone())
             .overrides(model::category_overrides(me, staff))
@@ -301,7 +309,7 @@ fn make_category(
                     "I couldn't let {} into it myself (Zaun lets me set permissions only for \
                      roles below mine). Give them View Channel on {} in the channel settings.",
                     roles.join(", "),
-                    text::channel(&c.channel_id)
+                    mention::channel(&c.channel_id)
                 ));
                 Ok(c.channel_id)
             }
@@ -333,21 +341,21 @@ fn check_category(cat: &str, me: &str, notes: &mut Vec<String>) {
         Ok(_) => notes.push(format!(
             "{} lets everyone in: deny View Channel to @everyone there, or every member sees \
              every ticket.",
-            text::channel(cat)
+            mention::channel(cat)
         )),
         Err(_) => notes.push(format!(
             "I can't see {}: let my role in (View Channel, Send Messages, Manage Channels, \
              Manage Roles) in its settings.",
-            text::channel(cat)
+            mention::channel(cat)
         )),
     }
 }
 
 /// `/tickets panel`: posts the buttons in a channel (here by default).
-fn post_panel(ctx: &Context, command: &CommandData, settings: &Settings) {
+pub fn panel(bot: &mut Tickets, ctx: &Context, command: &CommandData) -> HandlerResult {
+    let settings = &bot.settings;
     if settings.types.is_empty() {
-        let _ = ctx.reply_ephemeral("Set tickets up first: `/tickets setup`.");
-        return;
+        return Err("Set tickets up first: `/tickets setup`.".into());
     }
     let channel = id_of(command, "channel").unwrap_or_else(|| ctx.channel_id.clone());
     let title = command.str("title").unwrap_or("Need help?");
@@ -358,17 +366,18 @@ fn post_panel(ctx: &Context, command: &CommandData, settings: &Settings) {
     let _ = match messages::send(&channel, &panel.build(), None) {
         Ok(_) => ctx.reply_ephemeral(format!(
             "The panel is posted in {}.",
-            text::channel(&channel)
+            mention::channel(&channel)
         )),
         Err(e) => ctx.reply_ephemeral(format!(
             "I couldn't post there ({}): check that I can see it, send messages and embed links.",
             e.code
         )),
     };
+    Ok(())
 }
 
 /// Suggestions for `type-remove`'s `name`.
-pub fn autocomplete(bot: &Tickets) -> Vec<Choice> {
+pub fn autocomplete(bot: &mut Tickets, _: &Context, _: &CommandData) -> Vec<Choice> {
     bot.settings
         .types
         .iter()

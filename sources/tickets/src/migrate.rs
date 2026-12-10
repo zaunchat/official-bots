@@ -5,10 +5,11 @@
 
 use zaun_bot::messages;
 use zaun_bot::prelude::*;
+use zaun_bot::text::color::GRAY;
+use zaun_bot::time::now_ms;
 
 use crate::legacy::{self, OldSettings, OldTicket};
-use crate::text::{self, GRAY};
-use crate::{Tickets, now, store};
+use crate::{Tickets, store, text};
 
 /// Moves 1.0's data over, when there is any.
 pub fn run(bot: &mut Tickets) {
@@ -66,7 +67,7 @@ fn close_old(bot: &Tickets, old: &OldSettings, t: &OldTicket) {
     let Some(log) = &bot.settings.log_channel else {
         return;
     };
-    let file = t.transcript_text(now());
+    let file = t.transcript_text(now_ms());
     let mut reply = Reply::new().silent().embed(text::log_entry(
         &format!("Ticket {tag} closed"),
         GRAY,
