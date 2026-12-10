@@ -2,6 +2,7 @@
 //! (the id of the `/remind` that set it). A reminder is deleted once it is sent or cancelled.
 
 use serde::{Deserialize, Serialize};
+use zaun_bot::kv::Store;
 use zaun_bot::storage;
 
 /// The prefix of every reminder's key.
@@ -42,10 +43,15 @@ pub fn all_keys() -> Vec<String> {
     keys
 }
 
+/// The bot's storage, without a namespace: keys are the full `r:<id>`, as timer tags and the
+/// cancel menu carry them.
+fn store() -> Store {
+    Store::new("")
+}
+
 /// Reads the reminder under `key`; none when it is missing or unreadable.
 pub fn load(key: &str) -> Option<Reminder> {
-    let bytes = storage::get(key).ok()??;
-    serde_json::from_slice(&bytes).ok()
+    store().load(key).ok().flatten()
 }
 
 /// Writes `reminder` under `key`.
@@ -53,14 +59,12 @@ pub fn load(key: &str) -> Option<Reminder> {
 /// # Errors
 /// Why it wasn't written (the host's error code), for the log.
 pub fn save(key: &str, reminder: &Reminder) -> Result<(), String> {
-    serde_json::to_vec(reminder)
-        .map_err(|e| e.to_string())
-        .and_then(|b| storage::set(key, &b).map_err(|e| e.code))
+    store().save(key, reminder).map_err(|e| e.code)
 }
 
 /// Deletes the reminder under `key`, if it is there.
 pub fn delete(key: &str) {
-    let _ = storage::delete(key);
+    let _ = store().delete(key);
 }
 
 /// The reminders `member` set, soonest first, with their keys.
@@ -72,4 +76,28 @@ pub fn mine(member: &str) -> Vec<(String, Reminder)> {
         .collect();
     list.sort_by_key(|(_, r)| r.due);
     list
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+    use zaun_bot::kv::{Memory, Store};
+
+    use super::*;
+
+    /// A record written by the bot before it used `kv::Store` still loads, under the same key,
+    /// and is written back byte for byte.
+    #[test]
+    fn records_keep_their_keys_and_json() {
+        let old = br#"{"member":"m1","channel":"c1","text":"tea","due":1765375380}"#;
+        let memory = Memory::default();
+        let store = Store::with_backend("", memory.clone());
+        store.set(&key("i1"), old).unwrap();
+        let r: Reminder = store.load("r:i1").unwrap().unwrap();
+        assert_eq!((r.member.as_str(), r.due), ("m1", 1_765_375_380));
+        store.save("r:i2", &r).unwrap();
+        assert_eq!(store.get("r:i2").unwrap().unwrap(), old);
+        let raw = Store::with_backend("r", memory);
+        assert_eq!(raw.keys().unwrap(), ["i1", "i2"]);
+    }
 }

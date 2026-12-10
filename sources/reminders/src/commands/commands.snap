@@ -1,0 +1,63 @@
+[
+    ApplicationCommand {
+        kind: CommandKind::ChatInput,
+        name: "remind",
+        name-localizations: [],
+        description: "Remind you of something later, in this channel",
+        description-localizations: [],
+        options: [
+            CommandEntry::ValueOption(
+                CommandOption {
+                    kind: OptionKind::String,
+                    name: "when",
+                    name-localizations: [],
+                    description: "How long from now, like 10m, 2h, 1d or 1h 30m",
+                    description-localizations: [],
+                    required: true,
+                    choices: [],
+                    channel-types: [],
+                    min-value: None,
+                    max-value: None,
+                    min-length: Some(
+                        1,
+                    ),
+                    max-length: Some(
+                        40,
+                    ),
+                    autocomplete: false,
+                },
+            ),
+            CommandEntry::ValueOption(
+                CommandOption {
+                    kind: OptionKind::String,
+                    name: "text",
+                    name-localizations: [],
+                    description: "What to remind you of",
+                    description-localizations: [],
+                    required: true,
+                    choices: [],
+                    channel-types: [],
+                    min-value: None,
+                    max-value: None,
+                    min-length: Some(
+                        1,
+                    ),
+                    max-length: Some(
+                        1000,
+                    ),
+                    autocomplete: false,
+                },
+            ),
+        ],
+        default-member-permissions: None,
+    },
+    ApplicationCommand {
+        kind: CommandKind::ChatInput,
+        name: "reminders",
+        name-localizations: [],
+        description: "See your reminders and cancel one",
+        description-localizations: [],
+        options: [],
+        default-member-permissions: None,
+    },
+]

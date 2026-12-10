@@ -5,9 +5,11 @@
 //!
 //! How the code is laid out (every official bot follows it):
 //!
-//! - `lib.rs` (this file): the bot's state and the [`Bot`] impl, which only hands each call to
-//!   a command, a component or an event handler.
-//! - `commands/`: one file per slash command, holding its definition and what it does.
+//! - `lib.rs` (this file): the bot's state, the [`Bot`] impl (start and timers, handed to an
+//!   event handler) and the [`Framework`] impl, whose router hands each command and the cancel
+//!   menu to its file.
+//! - `commands/`: one file per slash command, holding its definition and what it does;
+//!   `commands/mod.rs` builds the router.
 //! - `components/`: the cancel menu under the `/reminders` list.
 //! - `events/`: one file per kind of event the bot reacts to (here, a reminder's timer).
 //! - `when.rs`: durations as people type them and as the bot says them, with no host calls,
@@ -21,23 +23,23 @@ mod store;
 pub mod when;
 
 use std::collections::HashMap;
-use std::time::{SystemTime, UNIX_EPOCH};
 
+use zaun_bot::framework::{App, Framework, Router};
 use zaun_bot::prelude::*;
 use zaun_bot::timers;
 
 /// The bot's state. The host keeps one instance per community.
 #[derive(Default)]
 pub(crate) struct Reminders {
-    /// Each waiting reminder's storage key, and the id of the timer armed for it.
+    /// Each waiting reminder's storage key, and the id of the timer armed for it. (Not the
+    /// SDK's `Scheduler`: it keeps its own records and timer tags under `~timers:`, and the
+    /// reminders already stored under `r:<id>`, with timers tagged so, must keep working.)
     pub armed: HashMap<String, u64>,
 }
 
 /// The time now, in Unix seconds.
 pub(crate) fn now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs())
+    zaun_bot::time::now_ms() / 1000
 }
 
 impl Reminders {
@@ -80,21 +82,15 @@ impl Bot for Reminders {
         self.rearm_all();
     }
 
-    fn commands(&mut self, _: &Config) -> Vec<ApplicationCommand> {
-        commands::all()
-    }
-
-    fn on_command(&mut self, ctx: Context, command: CommandData) {
-        commands::run(self, &ctx, &command);
-    }
-
-    fn on_component(&mut self, ctx: Context, component: ComponentData) {
-        components::run(self, &ctx, &component);
-    }
-
     fn on_timer(&mut self, _id: u64, tag: String) {
         events::timer::handle(self, &tag);
     }
 }
 
-export_bot!(Reminders);
+impl Framework for Reminders {
+    fn router() -> Router<Self> {
+        commands::router()
+    }
+}
+
+export_bot!(App<Reminders>);

@@ -2,21 +2,24 @@
 //! menu is handled in `components/cancel.rs`). For everyone; the list is shown only to whoever
 //! asked.
 
+use zaun_bot::framework::HandlerResult;
 use zaun_bot::prelude::*;
+use zaun_bot::text::truncate;
 
 use crate::components::cancel;
-use crate::{now, store, when};
+use crate::{Reminders, now, store, when};
 
 pub const NAME: &str = "reminders";
 /// The most reminders the cancel menu offers (the host's limit for a select menu).
 const MENU_OPTIONS: usize = 25;
 
-pub fn definition() -> ApplicationCommand {
-    SlashCommand::new(NAME, "See your reminders and cancel one").build()
+pub fn definition() -> SlashCommand {
+    SlashCommand::new(NAME, "See your reminders and cancel one")
 }
 
-pub fn run(ctx: &Context) {
+pub fn run(_: &mut Reminders, ctx: &Context, _: &CommandData) -> HandlerResult {
     let _ = ctx.reply(list(&ctx.member.member_id));
+    Ok(())
 }
 
 /// The list of `member`'s reminders and the cancel menu, shown only to them. Also shown again
@@ -35,7 +38,7 @@ pub fn list(member: &str) -> Reply {
             format!(
                 "• {}: {}",
                 when::say(r.due.saturating_sub(t)),
-                clip(&r.text, 80)
+                truncate(&r.text, 80)
             )
         })
         .collect();
@@ -44,7 +47,7 @@ pub fn list(member: &str) -> Reply {
         .take(MENU_OPTIONS)
         .map(|(k, r)| {
             (
-                clip(
+                truncate(
                     &format!("{}: {}", when::say(r.due.saturating_sub(t)), r.text),
                     100,
                 ),
@@ -62,13 +65,4 @@ pub fn list(member: &str) -> Reply {
             Select::strings(cancel::ID, &refs).placeholder("Cancel a reminder…"),
         ))
         .ephemeral()
-}
-
-/// Shortens text for a list or a select option.
-fn clip(text: &str, max: usize) -> String {
-    if text.chars().count() <= max {
-        text.to_owned()
-    } else {
-        format!("{}…", text.chars().take(max - 1).collect::<String>())
-    }
 }
