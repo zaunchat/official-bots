@@ -1,5 +1,4 @@
-//! Tickets: private support conversations between a member and the staff, as on Discord's
-//! ticket bots.
+//! Tickets: private support conversations between a member and the staff.
 //!
 //! - The staff post a panel (`/tickets panel`) with a button per kind of ticket (Support,
 //!   Report, Appeal...). A member presses one and says why; the bot makes a channel for the

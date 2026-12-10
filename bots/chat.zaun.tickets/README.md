@@ -1,7 +1,7 @@
 # Tickets
 
-Support tickets as on Discord's ticket bots: a member presses a button, and the ticket gets
-**its own private channel** with your staff.
+Support tickets: a member presses a button, and the ticket gets **its own private channel** with
+your staff.
 
 1. The staff post a panel with `/tickets panel`: one button per kind of ticket (Support,
    Report, Appeal...).

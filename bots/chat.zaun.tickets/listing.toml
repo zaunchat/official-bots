@@ -2,7 +2,7 @@
 # Format: https://github.com/zaunchat/zaun-registry/blob/main/schemas/listing.schema.json
 
 publisher = "zaun"
-summary = "Support tickets as on Discord: a panel button opens a private channel per ticket with your staff. Claim, close, reopen, transcripts."
+summary = "Support tickets: a panel button opens a private channel per ticket with your staff. Claim, close, reopen, transcripts."
 categories = ["community", "moderation", "utility"]
 tags = ["tickets", "support", "helpdesk", "modmail", "staff"]
 license = "MIT OR Apache-2.0"
