@@ -1,0 +1,31 @@
+app_id = "chat.zaun.voicerooms"
+version = "1.0.0"
+name = "Voice rooms"
+description = "Join-to-create voice rooms: joining a hub channel gives a member their own voice room, named after them. The owner renames it, sets a user limit, locks, hides, invites, kicks or hands it over with /room or a panel of buttons. Rooms pass on when the owner leaves and go once empty. Set up with /voicerooms."
+# Makes each room in the category the staff pick (MANAGE_CHANNELS), lets its owner and the
+# members they invite in or keeps others out with permission overrides (MANAGE_ROLES: an
+# override may grant only bits the bot holds, hence CONNECT, and the bot keeps its own access to
+# every room it made), moves the member from the hub into their room and sends off whoever the
+# owner kicks or who squeezed past a full room (MOVE_MEMBERS), and posts "your room is ready"
+# in the notice channel when it may not move someone (SEND_MESSAGES, only if one is set).
+permissions = [
+    "VIEW_CHANNEL",
+    "SEND_MESSAGES",
+    "MANAGE_CHANNELS",
+    "MANAGE_ROLES",
+    "CONNECT",
+    "MOVE_MEMBERS",
+]
+# `voice`: who joins and leaves the hubs and the rooms. `channels`: a hub or room deleted by
+# hand is forgotten.
+events = ["voice", "channels"]
+
+[capabilities]
+# The display name of whoever joins a hub, to name their room, and after a restart who is still
+# in each room (members' voice channels), so a room is never deleted with people in it.
+members = true
+# To delete an empty room after its grace, and a room nobody came to.
+timers = true
+# The hubs and settings, and each room the bot made: its owner, who is in it, its lock, limit,
+# invited and kicked members. A room's record is deleted with its channel.
+storage_bytes = 1048576

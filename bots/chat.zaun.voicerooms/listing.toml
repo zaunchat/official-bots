@@ -1,0 +1,35 @@
+# How the bot is presented.
+# Format: https://github.com/zaunchat/zaun-registry/blob/main/schemas/listing.schema.json
+
+publisher = "zaun"
+summary = "Join-to-create voice rooms: each member gets a room of their own to rename, limit, lock, hide and share. Cleans up after."
+categories = ["community", "utility"]
+tags = ["voice", "rooms", "join-to-create", "temporary-channels", "voice-channels"]
+license = "MIT OR Apache-2.0"
+icon = "icon.png"
+
+[source]
+repo = "https://github.com/zaunchat/official-bots"
+
+[links]
+docs = "https://github.com/zaunchat/official-bots/tree/main/sources/voicerooms"
+support = "https://github.com/zaunchat/official-bots/issues"
+
+[[commands]]
+name = "voicerooms"
+description = "Set up hubs that make rooms: where rooms go, their names, grace and cooldown; see the rooms."
+
+[[commands]]
+name = "room"
+description = "Change your room: rename, limit, lock, hide, invite, kick, hand over, claim, or a panel."
+
+[why]
+VIEW_CHANNEL = "To see the hubs, the rooms and who joins them."
+SEND_MESSAGES = "To tell a member their room is ready in the notice channel, when it may not move them there. Only if you set one."
+MANAGE_CHANNELS = "Makes each member's room in the category you pick, renames it for its owner, and deletes it once empty. Never a channel it did not make."
+MANAGE_ROLES = "Lets a room's owner and invited members in, and keeps kicked members out, or everyone when locked, hidden or full (permission overrides)."
+CONNECT = "A bot can let members join a voice channel only with permissions it holds itself."
+MOVE_MEMBERS = "Moves a member from the hub into their new room, and sends off whoever the owner kicks."
+members = "Reads the name of whoever joins a hub, to name their room, and after a restart who is still in each room, so no room is deleted with people in it."
+timers = "Deletes an empty room after a short grace, and a room nobody came to."
+storage_bytes = "Keeps the hubs and settings, and each room it made: owner, who is in it, lock, limit, invited and kicked members, until the room is deleted."
