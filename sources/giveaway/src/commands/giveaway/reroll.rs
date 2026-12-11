@@ -1,12 +1,11 @@
 //! `/giveaway reroll id [count]`: draws new winners of an ended giveaway, among those who
 //! entered and haven't won it yet (say, when a winner doesn't answer), and announces them.
 
-use zaun_bot::framework::HandlerResult;
 use zaun_bot::prelude::*;
 
 use crate::{Giveaways, lifecycle, render};
 
-pub fn run(_: &mut Giveaways, ctx: &Context, command: &CommandData) -> HandlerResult {
+pub fn run(_: &mut Giveaways, _: &Context, command: &CommandInteraction) -> Result {
     let number = super::number(command)
         .ok_or("Give the giveaway's number, like `/giveaway reroll id: 3`.")?;
     let count = command
@@ -19,10 +18,13 @@ pub fn run(_: &mut Giveaways, ctx: &Context, command: &CommandData) -> HandlerRe
     } else {
         ""
     };
-    let _ = ctx.reply_ephemeral(format!(
-        "Rerolled giveaway #{number} for **{}**: {} drawn and announced{short}.",
-        g.prize,
-        render::winners(won.len())
-    ));
+    super::tell(
+        command,
+        format!(
+            "Rerolled giveaway #{number} for **{}**: {} drawn and announced{short}.",
+            g.prize,
+            render::winners(won.len())
+        ),
+    );
     Ok(())
 }

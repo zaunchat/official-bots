@@ -7,7 +7,7 @@
 //!
 //! How the code is laid out (every official bot follows it):
 //!
-//! - `lib.rs` (this file): the bot's state, its [`Bot`] impl (start and timers) and its
+//! - `lib.rs` (this file): the bot's state, its [`EventHandler`] impl (start and timers) and its
 //!   [`Framework`] impl, whose router (`commands::router`) hands each command, suggestion and
 //!   button to its handler.
 //! - `commands/`: the `/giveaway` command, one file per sub-command, and the router.
@@ -60,13 +60,15 @@ pub(crate) fn now() -> u64 {
     now_ms() / 1000
 }
 
-impl Bot for Giveaways {
-    fn on_start(&mut self, _: &Config) {
+impl EventHandler for Giveaways {
+    fn start(&mut self, _: &Context, _: &Config) -> Result {
         lifecycle::start(self);
+        Ok(())
     }
 
-    fn on_timer(&mut self, _id: u64, tag: String) {
+    fn timer(&mut self, _: &Context, _id: u64, tag: String) -> Result {
         events::timer::handle(self, &tag);
+        Ok(())
     }
 }
 

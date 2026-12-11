@@ -1,5 +1,9 @@
 //! How long a giveaway runs, as people type it (`30m`, `1h 30m`, `2 days`), and how to say a
 //! duration back.
+//!
+//! Not `zaun_bot::duration`: its `TooLong` doesn't tell "that number is too large" from "the
+//! longest giveaway is 30 days", and its `describe` doesn't keep to two adjacent units, so the
+//! sentences members see would change.
 
 /// The shortest giveaway, in seconds.
 pub const MIN_SECS: u64 = 10;

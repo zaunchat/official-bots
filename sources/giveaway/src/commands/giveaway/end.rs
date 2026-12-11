@@ -1,13 +1,13 @@
 //! `/giveaway end id`: ends a running giveaway now. The winners are drawn, shown on its card
 //! and announced in its channel, as at its deadline.
 
-use zaun_bot::framework::{HandlerResult, ensure};
+use zaun_bot::framework::ensure;
 use zaun_bot::prelude::*;
 
 use crate::model::Outcome;
 use crate::{Giveaways, lifecycle, render, store};
 
-pub fn run(bot: &mut Giveaways, ctx: &Context, command: &CommandData) -> HandlerResult {
+pub fn run(bot: &mut Giveaways, _: &Context, command: &CommandInteraction) -> Result {
     let number =
         super::number(command).ok_or("Give the giveaway's number, like `/giveaway end id: 3`.")?;
     let g = store::load(number).ok_or_else(|| lifecycle::missing(number))?;
@@ -24,6 +24,6 @@ pub fn run(bot: &mut Giveaways, ctx: &Context, command: &CommandData) -> Handler
         Some((_, _)) => format!("Giveaway #{number} has ended, with no winner (see its channel)."),
         None => lifecycle::missing(number),
     };
-    let _ = ctx.reply_ephemeral(answer);
+    super::tell(command, answer);
     Ok(())
 }

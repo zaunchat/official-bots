@@ -36,7 +36,7 @@ fn names<'a>(ids: impl IntoIterator<Item = &'a String>, entrants: &Entrants) -> 
 }
 
 /// The card of a running giveaway, `now` being Unix seconds.
-pub fn card(g: &Giveaway, now: u64) -> Reply {
+pub fn card(g: &Giveaway, now: u64) -> CreateMessage {
     let mut lines = vec![
         "Press **Enter** to take part. Winners are drawn at random when it ends.".to_owned(),
         String::new(),
@@ -56,15 +56,15 @@ pub fn card(g: &Giveaway, now: u64) -> Reply {
                 .map_or_else(|| "chosen".to_owned(), |n| format!("**{n}**"))
         ));
     }
-    let embed = EmbedBuilder::new()
+    let embed = CreateEmbed::new()
         .title(format!("🎁 {}", g.prize))
         .description(lines.join("\n"))
         .footer(format!("Giveaway #{} · ends", g.number))
         .timestamp(g.ends_at.saturating_mul(1000))
         .color(RUNNING_COLOR);
-    Reply::new()
+    CreateMessage::new()
         .embed(embed)
-        .row(ActionRow::buttons([Button::success(
+        .row(CreateActionRow::buttons([CreateButton::success(
             enter::custom_id(g.number),
             "Enter",
         )
@@ -72,7 +72,7 @@ pub fn card(g: &Giveaway, now: u64) -> Reply {
 }
 
 /// The card of an ended giveaway: who won, and no button.
-pub fn ended_card(g: &Giveaway, entrants: &Entrants) -> Reply {
+pub fn ended_card(g: &Giveaway, entrants: &Entrants) -> CreateMessage {
     let mut lines = Vec::new();
     if g.drawn.is_empty() && g.rerolled.is_empty() {
         lines.push(if g.entries == 0 {
@@ -88,29 +88,29 @@ pub fn ended_card(g: &Giveaway, entrants: &Entrants) -> Reply {
     }
     lines.push(format!("**Entries:** {}", g.entries));
     lines.push(format!("**Hosted by:** {}", g.host_name));
-    let embed = EmbedBuilder::new()
+    let embed = CreateEmbed::new()
         .title(format!("🎁 {} · Ended", g.prize))
         .description(lines.join("\n"))
         .footer(format!("Giveaway #{} · ended", g.number))
         .timestamp(g.ended_at.unwrap_or(g.ends_at).saturating_mul(1000))
         .color(OVER_COLOR);
-    Reply::new().embed(embed)
+    CreateMessage::new().embed(embed)
 }
 
 /// The card of a cancelled giveaway.
-pub fn cancelled_card(g: &Giveaway, by: &str) -> Reply {
-    let embed = EmbedBuilder::new()
+pub fn cancelled_card(g: &Giveaway, by: &str) -> CreateMessage {
+    let embed = CreateEmbed::new()
         .title(format!("🎁 {} · Cancelled", g.prize))
         .description(format!(
             "{by} cancelled this giveaway. Nobody wins, and the entries are deleted."
         ))
         .footer(format!("Giveaway #{} · cancelled", g.number))
         .color(OVER_COLOR);
-    Reply::new().embed(embed)
+    CreateMessage::new().embed(embed)
 }
 
 /// The message in the channel when a giveaway ends: the winners, mentioned, or why nobody won.
-pub fn announcement(g: &Giveaway, outcome: &Outcome) -> Reply {
+pub fn announcement(g: &Giveaway, outcome: &Outcome) -> CreateMessage {
     match outcome {
         Outcome::Won(won) => {
             let who = won
@@ -127,18 +127,18 @@ pub fn announcement(g: &Giveaway, outcome: &Outcome) -> Reply {
             } else {
                 String::new()
             };
-            Reply::new()
+            CreateMessage::new()
                 .content(format!(
                     "🎉 Congratulations {who}! You won **{}** (giveaway #{}, hosted by {}){short}.",
                     g.prize, g.number, g.host_name
                 ))
                 .mention_members(won.iter().cloned())
         }
-        Outcome::NoEntries => Reply::new().content(format!(
+        Outcome::NoEntries => CreateMessage::new().content(format!(
             "Giveaway #{} for **{}** has ended. Nobody entered, so there is no winner.",
             g.number, g.prize
         )),
-        Outcome::NoneEligible => Reply::new().content(format!(
+        Outcome::NoneEligible => CreateMessage::new().content(format!(
             "Giveaway #{} for **{}** has ended. Nobody who entered could win (they left, or no \
              longer have the role), so there is no winner.",
             g.number, g.prize
@@ -147,7 +147,7 @@ pub fn announcement(g: &Giveaway, outcome: &Outcome) -> Reply {
 }
 
 /// The message in the channel after `/giveaway reroll`.
-pub fn reroll_announcement(g: &Giveaway, won: &[String]) -> Reply {
+pub fn reroll_announcement(g: &Giveaway, won: &[String]) -> CreateMessage {
     let who = won
         .iter()
         .map(|m| mention::member(m))
@@ -158,7 +158,7 @@ pub fn reroll_announcement(g: &Giveaway, won: &[String]) -> Reply {
     } else {
         "new winners"
     };
-    Reply::new()
+    CreateMessage::new()
         .content(format!(
             "🎉 Giveaway #{} for **{}** has {new}: congratulations {who}!",
             g.number, g.prize
@@ -167,7 +167,7 @@ pub fn reroll_announcement(g: &Giveaway, won: &[String]) -> Reply {
 }
 
 /// The answer to **Enter**, only for whoever pressed it, with a button to leave again.
-pub fn entered(g: &Giveaway, already: bool) -> Reply {
+pub fn entered(g: &Giveaway, already: bool) -> CreateMessage {
     let text = if already {
         format!(
             "You're already in giveaway #{} for **{}**. Good luck!",
@@ -181,13 +181,13 @@ pub fn entered(g: &Giveaway, already: bool) -> Reply {
             entries(g.entries)
         )
     };
-    Reply::new()
+    CreateMessage::new()
         .content(text)
-        .row(ActionRow::buttons([Button::secondary(
+        .row(CreateActionRow::buttons([CreateButton::secondary(
             leave::custom_id(g.number),
             "Leave giveaway",
         )]))
-        .ephemeral()
+        .ephemeral(true)
 }
 
 /// One line of `/giveaway list` and of the `id` suggestions.

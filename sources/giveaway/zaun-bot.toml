@@ -1,5 +1,5 @@
 app_id = "chat.zaun.giveaway"
-version = "1.1.0"
+version = "1.1.1"
 name = "Giveaway"
 description = "Giveaways with an Enter button: /giveaway start with a prize, a duration and how many win, optionally for one role. Live entry count, winners drawn at random when it ends, announced in the channel. End early, reroll, cancel and list. Survives restarts."
 # Posts the giveaway card (an embed with an Enter button) where it is started or in the channel

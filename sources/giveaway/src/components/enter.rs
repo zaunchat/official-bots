@@ -4,7 +4,7 @@
 //! count follows within a few seconds.
 
 use zaun_bot::custom_id::Args;
-use zaun_bot::framework::{HandlerResult, ensure};
+use zaun_bot::framework::ensure;
 use zaun_bot::prelude::*;
 
 use crate::model::{Entered, Member};
@@ -18,7 +18,12 @@ pub fn custom_id(number: u32) -> String {
     format!("{NAME}:{number}")
 }
 
-pub fn run(bot: &mut Giveaways, ctx: &Context, _: &ComponentData, args: Args<'_>) -> HandlerResult {
+pub fn run(
+    bot: &mut Giveaways,
+    _: &Context,
+    click: &ComponentInteraction,
+    args: Args<'_>,
+) -> Result {
     let Some(number) = super::number(args) else {
         return Ok(());
     };
@@ -29,14 +34,14 @@ pub fn run(bot: &mut Giveaways, ctx: &Context, _: &ComponentData, args: Args<'_>
     )?;
     let mut entrants = store::entrants(number);
     let member = Member {
-        id: &ctx.member.member_id,
-        name: &ctx.member.display_name,
-        roles: &ctx.member.role_ids,
-        is_bot: ctx.member.bot_id.is_some(),
+        id: &click.member().member_id,
+        name: &click.member().display_name,
+        roles: &click.member().role_ids,
+        is_bot: click.member().bot_id.is_some(),
     };
     match g.enter(&mut entrants, &member).map_err(|why| why.say())? {
         Entered::Already => {
-            let _ = ctx.reply(render::entered(&g, true));
+            let _ = click.reply(render::entered(&g, true));
         }
         Entered::New => {
             let saved = store::save_entrants(number, &entrants).and_then(|()| store::save(&g));
@@ -45,7 +50,7 @@ pub fn run(bot: &mut Giveaways, ctx: &Context, _: &ComponentData, args: Args<'_>
                 "I couldn't record your entry (my storage is full). Try again later, or tell \
                  whoever runs the giveaway."
             })?;
-            let _ = ctx.reply(render::entered(&g, false));
+            let _ = click.reply(render::entered(&g, false));
             lifecycle::touch_card(bot, number);
         }
     }

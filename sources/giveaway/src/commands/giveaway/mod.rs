@@ -19,26 +19,26 @@ use crate::{Giveaways, now, render, store};
 pub const NAME: &str = "giveaway";
 
 /// The `id` option: a giveaway's number, with suggestions.
-fn id_option(what: &str) -> CommandOptionBuilder {
-    CommandOptionBuilder::integer("id", what)
+fn id_option(what: &str) -> CreateCommandOption {
+    CreateCommandOption::integer("id", what)
         .required()
         .range(1.0, f64::from(u32::MAX))
         .autocomplete()
 }
 
-pub fn definition() -> SlashCommand {
+pub fn definition() -> CreateCommand {
     let prize_max = u16::try_from(MAX_PRIZE_CHARS).unwrap_or(200);
-    SlashCommand::new(NAME, "Run giveaways")
+    CreateCommand::new(NAME, "Run giveaways")
         .needs(Permissions::MANAGE_COMMUNITY)
         .sub_command(
-            SubCommand::new("start", "Start a giveaway with an Enter button")
+            CreateSubCommand::new("start", "Start a giveaway with an Enter button")
                 .option(
-                    CommandOptionBuilder::string("prize", "What you're giving away")
+                    CreateCommandOption::string("prize", "What you're giving away")
                         .required()
                         .length(1, prize_max),
                 )
                 .option(
-                    CommandOptionBuilder::string(
+                    CreateCommandOption::string(
                         "duration",
                         "How long it runs, like 30m, 1h, 2d or 1d 12h (10 seconds to 30 days)",
                     )
@@ -46,53 +46,62 @@ pub fn definition() -> SlashCommand {
                     .length(1, 40),
                 )
                 .option(
-                    CommandOptionBuilder::integer("winners", "How many win (1 to 20)")
+                    CreateCommandOption::integer("winners", "How many win (1 to 20)")
                         .required()
                         .range(1.0, f64::from(MAX_WINNERS)),
                 )
-                .option(CommandOptionBuilder::channel(
+                .option(CreateCommandOption::channel(
                     "channel",
                     "Where to post it (this channel if empty)",
                 ))
-                .option(CommandOptionBuilder::role(
+                .option(CreateCommandOption::role(
                     "role",
                     "Only members with this role may enter",
                 ))
-                .option(CommandOptionBuilder::boolean(
+                .option(CreateCommandOption::boolean(
                     "host-can-win",
                     "Whether you may enter it yourself (yes if empty)",
                 )),
         )
         .sub_command(
-            SubCommand::new("end", "End a giveaway now and draw its winners")
+            CreateSubCommand::new("end", "End a giveaway now and draw its winners")
                 .option(id_option("The giveaway's number")),
         )
         .sub_command(
-            SubCommand::new("reroll", "Draw new winners of an ended giveaway")
+            CreateSubCommand::new("reroll", "Draw new winners of an ended giveaway")
                 .option(id_option("The giveaway's number"))
                 .option(
-                    CommandOptionBuilder::integer("count", "How many new winners (1 if empty)")
+                    CreateCommandOption::integer("count", "How many new winners (1 if empty)")
                         .range(1.0, f64::from(MAX_WINNERS)),
                 ),
         )
         .sub_command(
-            SubCommand::new("cancel", "Call off a running giveaway; nobody wins")
+            CreateSubCommand::new("cancel", "Call off a running giveaway; nobody wins")
                 .option(id_option("The giveaway's number")),
         )
-        .sub_command(SubCommand::new(
+        .sub_command(CreateSubCommand::new(
             "list",
             "The giveaways running and recently ended",
         ))
 }
 
 /// The `id` the member gave, as a giveaway number.
-fn number(command: &CommandData) -> Option<u32> {
+fn number(command: &CommandInteraction) -> Option<u32> {
     command.get("id")
 }
 
+/// Answers whoever asked, only to them.
+fn tell(command: &CommandInteraction, text: impl Into<String>) {
+    let _ = command.reply(CreateReply::from(text.into()).ephemeral(true));
+}
+
 /// Suggestions for `id`: the running giveaways (for `reroll`, the ended ones), newest first.
-pub fn autocomplete(_: &mut Giveaways, _: &Context, command: &CommandData) -> Vec<Choice> {
-    let ended = command.sub_command.as_deref() == Some("reroll");
+pub fn autocomplete(
+    _: &mut Giveaways,
+    _: &Context,
+    command: &AutocompleteInteraction,
+) -> Vec<Choice> {
+    let ended = command.data().sub_command.as_deref() == Some("reroll");
     let t = now();
     store::all()
         .iter()

@@ -1,9 +1,8 @@
 //! `/giveaway start prize duration winners [channel] [role] [host-can-win]`: posts the card
 //! with the **Enter** button, here (as the answer) or in the channel picked, and arms its end.
 
-use zaun_bot::framework::HandlerResult;
+use zaun_bot::ChannelHandle;
 use zaun_bot::prelude::*;
-use zaun_bot::{community, messages};
 
 use crate::model::{self, Giveaway, MAX_RUNNING, Status};
 use crate::{Giveaways, duration, lifecycle, now, render, store};
@@ -15,19 +14,21 @@ const POSTABLE: [&str; 2] = ["text", "announcement"];
 const NOT_SAVED: &str = "I can't save a new giveaway right now (my storage is full or not \
                          granted). Ask the community owner.";
 
-pub fn run(bot: &mut Giveaways, ctx: &Context, command: &CommandData) -> HandlerResult {
+pub fn run(bot: &mut Giveaways, _: &Context, command: &CommandInteraction) -> Result {
     let refused = |why: String| format!("I can't start that giveaway: {why}.");
-    let prize = model::prize(command.str("prize").unwrap_or_default()).map_err(refused)?;
-    let secs = duration::parse(command.str("duration").unwrap_or_default()).map_err(refused)?;
+    let prize =
+        model::prize(command.option("prize").string().unwrap_or_default()).map_err(refused)?;
+    let secs = duration::parse(command.option("duration").string().unwrap_or_default())
+        .map_err(refused)?;
     let winners = command
         .get("winners")
         .unwrap_or(1)
         .clamp(1, model::MAX_WINNERS);
 
     // Where: the channel picked, or this one.
-    let (channel, channel_name) = match command.id("channel") {
+    let (channel, channel_name) = match command.option("channel").id().ok() {
         Some(id) => {
-            let resolved = command.channel("channel");
+            let resolved = command.option("channel").channel().ok();
             if let Some(c) = resolved
                 && !POSTABLE.contains(&c.kind.as_str())
             {
@@ -40,13 +41,16 @@ pub fn run(bot: &mut Giveaways, ctx: &Context, command: &CommandData) -> Handler
             (id.to_owned(), resolved.map(|c| c.name.clone()))
         }
         None => (
-            ctx.channel_id.clone(),
-            community::get_channel(&ctx.channel_id).ok().map(|c| c.name),
+            command.channel_id().to_owned(),
+            command.channel().fetch().ok().map(|c| c.name),
         ),
     };
-    let here = channel == ctx.channel_id;
+    let here = channel == command.channel_id();
     // A role to enter, unless it is @everyone (which everyone has anyway).
-    let (role, role_name) = match (command.id("role"), command.role("role")) {
+    let (role, role_name) = match (
+        command.option("role").id().ok(),
+        command.option("role").role().ok(),
+    ) {
         (Some(_), Some(r)) if r.name == "@everyone" => (None, None),
         (Some(id), r) => (Some(id.to_owned()), r.map(|r| r.name.clone())),
         (None, _) => (None, None),
@@ -72,9 +76,9 @@ pub fn run(bot: &mut Giveaways, ctx: &Context, command: &CommandData) -> Handler
         channel: channel.clone(),
         channel_name,
         message: None,
-        host: ctx.member.member_id.clone(),
-        host_name: ctx.member.display_name.clone(),
-        host_can_win: command.bool("host-can-win").unwrap_or(true),
+        host: command.member().member_id.clone(),
+        host_name: command.member().display_name.clone(),
+        host_can_win: command.get::<bool>("host-can-win").unwrap_or(true),
         role,
         role_name,
         started_at: t,
@@ -93,9 +97,10 @@ pub fn run(bot: &mut Giveaways, ctx: &Context, command: &CommandData) -> Handler
     // Here, the card is the answer; elsewhere, it is posted there and the answer says so.
     let card = render::card(&g, t);
     let posted = if here {
-        ctx.reply(card).map_err(|e| e.code)
+        command.reply(card).map_err(|e| e.code)
     } else {
-        messages::send(&channel, &card.build(), None)
+        ChannelHandle::new(channel.as_str())
+            .send(card)
             .map(Some)
             .map_err(|e| e.code)
     };
@@ -116,10 +121,13 @@ pub fn run(bot: &mut Giveaways, ctx: &Context, command: &CommandData) -> Handler
             .channel_name
             .as_deref()
             .map_or_else(|| "the channel you picked".to_owned(), |n| format!("#{n}"));
-        let _ = ctx.reply_ephemeral(format!(
-            "🎁 Giveaway #{number} is up in {place}. It ends {}.",
-            duration::until(secs)
-        ));
+        super::tell(
+            command,
+            format!(
+                "🎁 Giveaway #{number} is up in {place}. It ends {}.",
+                duration::until(secs)
+            ),
+        );
     }
     Ok(())
 }
