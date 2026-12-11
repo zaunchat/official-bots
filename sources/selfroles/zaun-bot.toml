@@ -1,0 +1,16 @@
+app_id = "chat.zaun.selfroles"
+version = "1.0.0"
+name = "Self-roles"
+description = "Role menus members pick their own roles from, with buttons or a select. Modes: any number, one at a time, add only or remove only; an optional required role and a cap. Never hands out roles above its own or with powerful permissions unless the owner allows. Set up with /roles."
+# Posts each menu (an embed with buttons or a select) and edits it when its roles change; gives
+# and takes the roles members pick (MANAGE_ROLES; the host lets a bot give only roles below its
+# own). Answers to presses and commands are shown only to whoever asked, which needs no
+# permission.
+permissions = ["VIEW_CHANNEL", "SEND_MESSAGES", "EMBED_LINKS", "MANAGE_ROLES"]
+# `roles`: a deleted role comes off every menu, and a renamed one shows its new name.
+events = ["roles"]
+
+[capabilities]
+# The menus (title, rules, which roles with their labels and emoji, where each is posted) and
+# the powerful roles the owner allowed. Nothing about members: what they picked is their roles.
+storage_bytes = 1048576

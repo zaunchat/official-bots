@@ -1,0 +1,27 @@
+# How the bot is presented.
+# Format: https://github.com/zaunchat/zaun-registry/blob/main/schemas/listing.schema.json
+
+publisher = "zaun"
+summary = "Role menus members pick their own roles from: buttons or a select, one or many, with a cap. Never hands out powerful roles."
+categories = ["community", "utility"]
+tags = ["roles", "self-roles", "role-menu", "reaction-roles", "buttons"]
+license = "MIT OR Apache-2.0"
+icon = "icon.png"
+
+[source]
+repo = "https://github.com/zaunchat/official-bots"
+
+[links]
+docs = "https://github.com/zaunchat/official-bots/tree/main/sources/selfroles"
+support = "https://github.com/zaunchat/official-bots/issues"
+
+[[commands]]
+name = "roles"
+description = "Role menus: create, add or remove roles, edit rules, repost, delete; owner allows powerful roles."
+
+[why]
+VIEW_CHANNEL = "To see the channels where its menus are posted."
+SEND_MESSAGES = "To post each role menu, and edit it when its roles or rules change."
+EMBED_LINKS = "A menu is an embed listing its roles, with buttons or a select below."
+MANAGE_ROLES = "To give and take the roles members pick. It gives only roles below its own, never ones with powerful permissions unless the owner allows them."
+storage_bytes = "Keeps the menus (their roles, labels and rules) and the powerful roles the owner allowed. Nothing about members."
