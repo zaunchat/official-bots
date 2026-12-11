@@ -13,7 +13,7 @@ use zaun_bot::prelude::*;
 use zaun_bot::text::color::{GRAY, GREEN, ORANGE, RED, VIOLET};
 use zaun_bot::text::truncate as cut;
 use zaun_bot::time::now_ms as now;
-use zaun_bot::{community, messages, timers};
+use zaun_bot::{community, community_settings, messages, timers};
 
 use crate::model::{self, Status, Ticket, tag};
 use crate::{Tickets, store, text, transcript};
@@ -107,7 +107,7 @@ pub fn open(bot: &mut Tickets, ctx: &Context, kind: &str, reason: String) {
     new = match &t_kind.category {
         // Synced with the category: the staff and the bot see it as they see the category.
         Some(cat) => new.parent(cat.clone()),
-        None => new.overrides(model::private_overrides(&me, &staff, &opener)),
+        None => new.overrides(model::private_overrides(&me, &staff)),
     };
     let channel = match new.create() {
         Ok(c) => c.channel_id,
@@ -120,11 +120,18 @@ pub fn open(bot: &mut Tickets, ctx: &Context, kind: &str, reason: String) {
             answer(
                 ctx,
                 true,
-                format!(
-                    "I couldn't make your ticket's channel ({}). Tell the staff: I need Manage \
+                if e.code == "FORBIDDEN" && e.detail.as_deref() == Some("hierarchy") {
+                    "I couldn't make your ticket's channel: the role hierarchy blocked a \
+                     permission override. Move my highest role above the ticket staff roles. \
+                     Administrator permission does not bypass role hierarchy."
+                        .into()
+                } else {
+                    format!(
+                        "I couldn't make your ticket's channel ({}). Tell the staff: I need Manage \
                  Channels and Manage Roles, and to see the tickets category.",
-                    e.code
-                ),
+                        e.code
+                    )
+                },
             );
             return;
         }
@@ -145,8 +152,9 @@ pub fn open(bot: &mut Tickets, ctx: &Context, kind: &str, reason: String) {
         closed_at: None,
         welcome: None,
     };
-    // In a category, the opener gets their own override; without one it was set at creation.
-    let let_in = t_kind.category.is_none()
+    // The owner already has access and no bot may edit their permission overrides.
+    // Other openers are added only after the private channel exists, in either mode.
+    let let_in = is_owner(&opener)
         || channels::set_overrides(&channel, &[model::member_override(&opener, true)], &[])
             .map_err(|e| log_info!("ticket {number}: opener not let in: {}", e.code))
             .is_ok();
@@ -285,9 +293,17 @@ pub fn close(bot: &mut Tickets, ctx: &Context, n: u32, reason: Option<String>) -
     Ok(())
 }
 
+/// The owner bypasses channel overrides and cannot be an override target of a bot.
+fn is_owner(member: &str) -> bool {
+    community_settings::get().is_ok_and(|c| c.owner_id == member)
+}
+
 /// Sets each member's override for the ticket's state. Failures are logged.
 fn set_member_overrides(t: &Ticket) {
     for o in t.member_overrides() {
+        if matches!(&o.target, OverrideTarget::Member(id) if is_owner(id)) {
+            continue;
+        }
         if let Err(e) = channels::set_overrides(&t.channel, &[o], &[]) {
             log_info!(
                 "ticket {}: a member's access not changed: {}",

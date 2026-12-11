@@ -379,17 +379,15 @@ pub fn member_override(member: &str, open: bool) -> PermissionOverride {
 }
 
 /// The overrides of a ticket channel made without a category: nobody sees it but the bot,
-/// the staff roles and the opener.
+/// the staff roles. The opener is added after creation so an uneditable member override
+/// (notably the community owner's) cannot prevent the channel from being created.
 #[must_use]
-pub fn private_overrides(me: &str, staff: &[String], opener: &str) -> Vec<PermissionOverride> {
+pub fn private_overrides(me: &str, staff: &[String]) -> Vec<PermissionOverride> {
     let mut list = vec![
         PermissionOverride::role(zaun_bot::channel_admin::EVERYONE, 0, bits::VIEW_CHANNEL),
         PermissionOverride::member(me, BOT, 0),
     ];
     list.extend(staff.iter().map(|r| PermissionOverride::role(r, TALK, 0)));
-    if opener != me {
-        list.push(member_override(opener, true));
-    }
     list
 }
 
@@ -542,14 +540,12 @@ mod tests {
 
     #[test]
     fn a_private_channel_keeps_everyone_out() {
-        let list = private_overrides("bot", &["mods".into()], "o");
+        let list = private_overrides("bot", &["mods".into()]);
         assert!(keeps_everyone_out(&list));
-        assert_eq!(list.len(), 4);
+        assert_eq!(list.len(), 3);
         assert_eq!(who(&list[1]), "m:bot");
         assert_eq!(list[1].allow & BOT, BOT);
         assert_eq!(who(&list[2]), "r:mods");
-        assert_eq!(who(&list[3]), "m:o");
-        assert_eq!(list[3].allow, TALK);
         let cat = category_overrides("bot", &["mods".into()]);
         assert!(keeps_everyone_out(&cat));
         assert_eq!((who(&cat[1]), cat[1].allow), ("m:bot".into(), CATEGORY_BOT));
