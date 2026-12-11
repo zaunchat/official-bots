@@ -208,6 +208,9 @@ mod tests {
                 .iter()
                 .all(|p| !p.is_empty() && p.len() <= MAX_PACKET_BYTES)
         );
+        for p in &packets {
+            assert_eq!(opus_pure::packet::samples_48k(p).unwrap(), FRAME);
+        }
         // And they decode back to sound.
         let mut dec = opus_pure::OpusDecoder::new(48_000, 1).unwrap();
         let mut pcm = vec![0f32; FRAME];
