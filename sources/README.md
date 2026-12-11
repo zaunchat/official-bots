@@ -25,8 +25,8 @@ Every bot here has the same shape, so they read as examples as much as code. Sta
   zaun-bot.toml        what the bot is and what it asks for (permissions, capabilities)
   Cargo.toml
   src/
-    lib.rs             the bot's state, its `impl Bot` (events and timers, each handed to an
-                       event handler) and `impl Framework`, exported as `App<Bot>`
+    lib.rs             the bot's state, its `impl EventHandler` (events and timers, each handed
+                       to an event handler) and `impl Framework`, exported as `App<Bot>`
     commands/
       mod.rs           `router()`: every command (and sub-command, button, modal and
                        autocomplete) routed to its handler with zaun-bot's framework
@@ -45,9 +45,15 @@ Every bot here has the same shape, so they read as examples as much as code. Sta
 - **One idea per file.** A command or event file starts with a comment that says, in plain
   words, what it does for members. A reader should find "what happens when someone posts in
   the counting channel" by its file name.
-- **`lib.rs` stays short.** State, `impl Bot`, `impl Framework`, `export_bot!(App<Bot>)`.
-  Handlers take `&mut <Bot>`, the context and the command (or click, or form) and return a
-  `HandlerResult`: an `Err` is answered to the member, ephemerally, in the bot's own words.
+- **`lib.rs` stays short.** State, `impl EventHandler`, `impl Framework`,
+  `export_bot!(App<Bot>)`. Handlers take `&mut <Bot>`, the bot's `&Context` and the
+  interaction object (`&CommandInteraction`, `&ComponentInteraction`, `&ModalInteraction`),
+  answer through it (`cmd.reply(..)`, `update`, `follow_up`) and return `Result`: an `Err` is
+  answered to the member, ephemerally, in the bot's own words.
+- **Objects and managers before raw calls** (zaun-bot 0.8): `ctx.community().members()`,
+  `channels()`, `roles()`, `bans()`; `ChannelHandle` and `channel.messages()`; `message.reply`,
+  `delete`, `react`; `member.roles()`, `timeout`, `kick`. `zaun_bot::raw` only for what no
+  object covers.
 - **The SDK's helpers before the bot's own**: `Permissions`, `kv::Store`, `text`, `time`,
   `duration`, `Rng`, typed option reads. A bot keeps its own where the helper would change what
   members see (a text, a stored key) and says why beside it.

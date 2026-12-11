@@ -433,8 +433,8 @@ dependencies = [
 
 [[package]]
 name = "zaun-bot"
-version = "0.7.0"
-source = "git+https://github.com/zaunchat/zaun-bot?tag=v0.7.0#2c555e91e13ceb2741e6f241051e97fbf5a23cf6"
+version = "0.8.0"
+source = "git+https://github.com/zaunchat/zaun-bot?tag=v0.8.0#79e57497ad2a337036d9a7ae1feaf7572a8d151f"
 dependencies = [
  "serde",
  "serde_json",
