@@ -62,3 +62,15 @@ key = "tvnjYamqi2Tr-91dmYhWcCvUTVbqLfjlFghyAUqDNOQ"
 source_rev = "642e4e883e620d180967deb962c46887f48c291f"
 repo_id = 1484110932
 date = "2026-12-10"
+
+[[release]]
+version = "1.3.1"
+channel = "stable"
+url = "https://github.com/zaunchat/official-bots/releases/download/counting-v1.3.1/chat.zaun.counting-1.3.1.zbot"
+sha3 = "109235e68eb4cb473b98d058f29a1d7ee623dd1a2953775265983aaa3ddbfbc8"
+header_hash = "d841f35de9b553298897c579d3f84d415d9c4792b75bc70f6d7c11a6fc3bd135"
+size = 615449
+key = "tvnjYamqi2Tr-91dmYhWcCvUTVbqLfjlFghyAUqDNOQ"
+source_rev = "03a81d55cc5b838d76a34f90805afb414f85c002"
+repo_id = 1484110932
+date = "2026-12-11"

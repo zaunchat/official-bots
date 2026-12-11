@@ -38,3 +38,15 @@ key = "tvnjYamqi2Tr-91dmYhWcCvUTVbqLfjlFghyAUqDNOQ"
 source_rev = "221b2d41abc672384a900ba87e1ccd1d7fdd5aa4"
 repo_id = 1484110932
 date = "2026-12-11"
+
+[[release]]
+version = "2.0.2"
+channel = "stable"
+url = "https://github.com/zaunchat/official-bots/releases/download/tickets-v2.0.2/chat.zaun.tickets-2.0.2.zbot"
+sha3 = "36a856510699db17d9b84011a7cd1d29aa129119145f355a3b9a21a81d72797b"
+header_hash = "6082dc08413014e801bdf96b7e08b8a2cef7948e1192a4d535152bdb5b6f0fcb"
+size = 809092
+key = "tvnjYamqi2Tr-91dmYhWcCvUTVbqLfjlFghyAUqDNOQ"
+source_rev = "03a81d55cc5b838d76a34f90805afb414f85c002"
+repo_id = 1484110932
+date = "2026-12-11"
