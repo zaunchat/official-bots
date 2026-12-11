@@ -26,3 +26,15 @@ key = "tvnjYamqi2Tr-91dmYhWcCvUTVbqLfjlFghyAUqDNOQ"
 source_rev = "642e4e883e620d180967deb962c46887f48c291f"
 repo_id = 1484110932
 date = "2026-12-10"
+
+[[release]]
+version = "1.1.1"
+channel = "stable"
+url = "https://github.com/zaunchat/official-bots/releases/download/quran-v1.1.1/chat.zaun.quran-1.1.1.zbot"
+sha3 = "29372e8a7d769ca5b85b0c01b0b314f1b5e47728ae557f200679688d537fbf0c"
+header_hash = "25388b4635d9d55ce41426c8835afd3bb5cfde2384d8319d1a829cb94e596f09"
+size = 1139402
+key = "tvnjYamqi2Tr-91dmYhWcCvUTVbqLfjlFghyAUqDNOQ"
+source_rev = "cf47f626c71d0a7ca3d8ed9da0ef4c548392ee31"
+repo_id = 1484110932
+date = "2026-12-11"
