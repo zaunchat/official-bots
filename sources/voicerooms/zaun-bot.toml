@@ -1,5 +1,5 @@
 app_id = "chat.zaun.voicerooms"
-version = "1.0.0"
+version = "1.0.1"
 name = "Voice rooms"
 description = "Join-to-create voice rooms: joining a hub channel gives a member their own voice room, named after them. The owner renames it, sets a user limit, locks, hides, invites, kicks or hands it over with /room or a panel of buttons. Rooms pass on when the owner leaves and go once empty. Set up with /voicerooms."
 # Makes each room in the category the staff pick (MANAGE_CHANNELS), lets its owner and the

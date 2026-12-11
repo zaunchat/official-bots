@@ -6,12 +6,12 @@ use zaun_bot::prelude::*;
 
 use super::tell;
 use crate::model::{Hub, MAX_HUBS};
-use crate::{VoiceRooms, actions};
+use crate::{VoiceRooms, actions, setup};
 
 const NOT_SAVED: &str =
     "I couldn't save that (my storage is full or not granted). Ask the community owner.";
 
-pub fn add(bot: &mut VoiceRooms, _: &Context, command: &CommandInteraction) -> Result {
+pub fn add(bot: &mut VoiceRooms, ctx: &Context, command: &CommandInteraction) -> Result {
     let channel = command.option("channel").id()?.to_owned();
     if let Ok(c) = command.option("channel").channel()
         && c.kind != "voice"
@@ -53,7 +53,19 @@ pub fn add(bot: &mut VoiceRooms, _: &Context, command: &CommandInteraction) -> R
         None => settings.hubs.push(hub),
     }
     bot.db.save_settings(&settings).map_err(|_| NOT_SAVED)?;
-    tell(command, crate::text::hub_added(&channel));
+    // Check, not recite: what the bot holds in this hub and where its rooms go.
+    let _ = command.defer_ephemeral();
+    let Some(hub) = settings.hub(&channel).cloned() else {
+        return Ok(());
+    };
+    let category = setup::category_of(ctx, &hub);
+    let report = setup::check(ctx, &[hub], settings.notice.as_deref());
+    let _ = command.edit_reply(crate::text::hub_added(
+        &channel,
+        category.as_deref(),
+        &report,
+        &settings,
+    ));
     Ok(())
 }
 
@@ -85,8 +97,11 @@ mod tests {
         CommandData, CommandKind, OptionKind, OptionValue, ReceivedOption, Resolved,
     };
 
+    use zaun_bot::channel_admin::EVERYONE;
+    use zaun_bot::types::PermissionOverride;
+
     use super::*;
-    use crate::model::Room;
+    use crate::model::{BOT_ALLOW, Room};
     use crate::testkit::*;
 
     fn command(
@@ -122,6 +137,98 @@ mod tests {
             value: OptionValue::Id(id.into()),
             focused: false,
         }
+    }
+
+    /// `/voicerooms hub-add channel:V category:CAT` with the host answering the check: the
+    /// bot's community permissions, then in the hub, then in the category.
+    fn add_hub(hub: Permissions) -> String {
+        let memory = Memory::new();
+        let (mut bot, _) = bot(&memory);
+        let cmd = command(
+            "hub-add",
+            vec![id_option("channel", "V"), id_option("category", "CAT")],
+            vec![
+                channel("V", "voice", None),
+                channel("CAT", "category", None),
+            ],
+        );
+        perms(BOT_ALLOW);
+        perms(hub);
+        perms(BOT_ALLOW);
+        add(&mut bot, &ctx(), &cmd).unwrap();
+        let calls = testing::calls();
+        let said = named(&calls, "interactions.edit_original");
+        assert_eq!(said.len(), 1, "{calls:?}");
+        said[0].args[1].clone()
+    }
+
+    /// Everything granted and the bot's role on top: the hub, and nothing it needs.
+    #[test]
+    fn a_hub_with_everything_says_so() {
+        testing::reset();
+        standing(9);
+        let said = add_hub(BOT_ALLOW);
+        assert!(said.contains("<#V> is a hub now: joining it"), "{said}");
+        assert!(said.contains("in <#CAT>"), "{said}");
+        assert!(!said.contains("I need"), "{said}");
+        assert!(!said.contains("missing"), "{said}");
+        assert!(!said.contains("move my role"), "{said}");
+        // The owner is no surprise.
+        assert!(said.contains("Nobody moves the community owner"), "{said}");
+    }
+
+    /// Move Members denied in the hub by an override for @everyone: exactly that, and where.
+    #[test]
+    fn a_permission_denied_by_an_override_is_named() {
+        testing::reset();
+        standing(9);
+        testing::answer(
+            "channels.overrides",
+            Ok::<_, HostError>(vec![PermissionOverride::role(
+                EVERYONE,
+                0,
+                Permissions::MOVE_MEMBERS.bits(),
+            )]),
+        );
+        let said = add_hub(Permissions::VIEW_CHANNEL);
+        assert!(said.contains("but I'm missing what it needs"), "{said}");
+        assert!(
+            said.contains("**Move Members** in <#V> (denied by an override for @everyone)"),
+            "{said}"
+        );
+        assert!(
+            !said.contains("Manage Channels"),
+            "only what is missing: {said}"
+        );
+    }
+
+    /// The bot's role below roles members hold: said, with what to do.
+    #[test]
+    fn a_role_too_low_is_said() {
+        testing::reset();
+        standing(2);
+        // ADMINS is held by a person, MODS only by a bot.
+        testing::answer(
+            "community.members_with_role",
+            Ok::<_, HostError>(vec![member("BOSS", None)]),
+        );
+        let mut other = member("OTHERBOT", None);
+        other.bot_id = Some("X".into());
+        testing::answer(
+            "community.members_with_role",
+            Ok::<_, HostError>(vec![other]),
+        );
+        let said = add_hub(BOT_ALLOW);
+        assert!(said.contains("is a hub now: joining it"), "{said}");
+        assert!(
+            said.contains("at or above mine (**botrole**): members with **admins**."),
+            "{said}"
+        );
+        assert!(!said.contains("**mods**"), "{said}");
+        assert!(
+            said.contains("move my role above theirs in Roles"),
+            "{said}"
+        );
     }
 
     #[test]

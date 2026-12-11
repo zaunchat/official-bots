@@ -97,7 +97,7 @@ pub fn definition() -> CreateCommand {
     )
     .sub_command(CreateSubCommand::new(
         "status",
-        "The hubs, the settings and the rooms open now",
+        "The hubs, what I lack to run them, the settings and the rooms open now",
     ))
     .sub_command(CreateSubCommand::new(
         "check",

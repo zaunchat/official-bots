@@ -11,6 +11,7 @@ use zaun_bot::types::{OverrideTarget, PermissionOverride};
 
 use crate::clock::now_ms;
 use crate::model::{self, BOT_ALLOW, MAX_ROOMS, MEMBER_ALLOW, Room};
+use crate::standing::{Reach, Standing};
 use crate::{VoiceRooms, text};
 
 /// The scheduler name of room `channel`'s deletion.
@@ -124,9 +125,12 @@ pub fn hub_joined(bot: &mut VoiceRooms, ctx: &Context, member_id: &str, hub: &st
     if member.is_bot() {
         return;
     }
+    // The owner, and members whose top role is at or above the bot's, can't be moved or given
+    // an override (the host refuses): their room is made all the same, and waits for them.
+    let reach = Standing::read(ctx).reach(member_id, &member.role_ids);
     // One room each: a member who has one goes back to it.
     if let Some(room) = bot.owned_by(member_id) {
-        if member.voice().set_channel(&room.channel).is_err() {
+        if !reach.acts() || member.voice().set_channel(&room.channel).is_err() {
             notice(bot, ctx, member_id, text::go_back(member_id, &room.channel));
         }
         return;
@@ -190,9 +194,11 @@ pub fn hub_joined(bot: &mut VoiceRooms, ctx: &Context, member_id: &str, hub: &st
         notice(bot, ctx, member_id, text::not_made(member_id, &e.code));
         return;
     }
-    // The owner keeps their way in whatever the room becomes. A member whose role is above
-    // the bot's cannot be given an override, and needs none.
-    if let Err(e) = let_in(&room.channel, member_id) {
+    // The owner keeps their way in whatever the room becomes. A member out of the bot's
+    // reach cannot be given an override: their own permissions decide.
+    if reach.acts()
+        && let Err(e) = let_in(&room.channel, member_id)
+    {
         ctx.log().info(format!(
             "owner {member_id} not let in by override: {}",
             e.code
@@ -205,6 +211,21 @@ pub fn hub_joined(bot: &mut VoiceRooms, ctx: &Context, member_id: &str, hub: &st
     let channel_id = room.channel.clone();
     bot.save(room.clone());
     arm_deletion(bot, &room);
+    if !reach.acts() {
+        out_of_reach(bot, ctx, member_id, reach);
+        // The owner holds every permission; anyone else needs their roles to let them in.
+        let can_join = reach == Reach::Owner
+            || member
+                .permissions_in(Some(&channel_id))
+                .map_or(true, |p| p.contains(MEMBER_ALLOW));
+        notice(
+            bot,
+            ctx,
+            member_id,
+            text::walk_over(member_id, &channel_id, settings.reserve_s, reach, can_join),
+        );
+        return;
+    }
     if let Err(e) = member.voice().set_channel(&channel_id) {
         ctx.log()
             .info(format!("{member_id} not moved to {channel_id}: {}", e.code));
@@ -217,6 +238,21 @@ pub fn hub_joined(bot: &mut VoiceRooms, ctx: &Context, member_id: &str, hub: &st
     }
 }
 
+/// Logs, once per member while the bot runs, that `member` is out of its reach.
+fn out_of_reach(bot: &mut VoiceRooms, ctx: &Context, member: &str, reach: Reach) {
+    if !bot.out_of_reach.insert(member.to_owned()) {
+        return;
+    }
+    let who = if reach == Reach::Owner {
+        "the community owner"
+    } else {
+        "at or above my top role"
+    };
+    ctx.log().info(format!(
+        "{member} is {who}: I make their rooms but don't move them or set their access"
+    ));
+}
+
 /// `member` is now in room `channel`.
 pub fn joined(bot: &mut VoiceRooms, ctx: &Context, channel: &str, member_id: &str) {
     let Some(mut room) = bot.room(channel) else {
@@ -227,14 +263,13 @@ pub fn joined(bot: &mut VoiceRooms, ctx: &Context, channel: &str, member_id: &st
     }
     let _ = bot.timers.cancel(&empty_timer(channel));
     // Past the limit (two joined at once, or a member the lock could not stop): whoever has
-    // no right to stay is sent off. Members above the bot stay; the host decides.
+    // no right to stay is sent off. Members out of the bot's reach stay; the host decides.
     if room.over_limit() && !room.may_exceed(member_id) {
-        let gone = ctx
-            .community()
-            .members()
-            .fetch(member_id)
-            .and_then(|m| m.voice().disconnect());
-        if gone.is_ok() {
+        let gone = ctx.community().members().fetch(member_id).is_ok_and(|m| {
+            Standing::read(ctx).reach(member_id, &m.role_ids).acts()
+                && m.voice().disconnect().is_ok()
+        });
+        if gone {
             room.leave(member_id);
         }
     }
@@ -269,14 +304,18 @@ pub fn left(bot: &mut VoiceRooms, ctx: &Context, channel: &str, member_id: &str)
 
 /// The overrides after `room` went from `old` to `new` (its owner field already says `new`):
 /// the new owner let in, the old one's override taken off unless they were invited.
+/// Members out of the bot's reach get no override and keep theirs (it set none).
 pub fn handed_over(ctx: &Context, room: &Room, old: &str, new: &str) {
-    if let Err(e) = let_in(&room.channel, new) {
+    let standing = Standing::read(ctx);
+    if standing.reach_id(ctx, new).acts()
+        && let Err(e) = let_in(&room.channel, new)
+    {
         ctx.log().info(format!(
             "new owner {new} not let in by override: {}",
             e.code
         ));
     }
-    if !room.invited.iter().any(|m| m == old) {
+    if !room.invited.iter().any(|m| m == old) && standing.reach_id(ctx, old).acts() {
         let _ = clear(&room.channel, old);
     }
     ctx.log()
@@ -399,6 +438,156 @@ mod tests {
         assert!(send[0].args[1].contains("60 seconds"));
         assert!(send[0].args[1].contains("\"ADMIN\""), "it notifies them");
         assert!(bot.room("R1").is_some(), "the room is kept for them");
+    }
+
+    /// The owner joins the hub: their room is made and theirs, nothing the host would refuse
+    /// is tried (no override for them, no move), they are told where it is, and the room
+    /// waits for them its reserve time, then goes if they never came. Logged once.
+    #[test]
+    fn the_owner_gets_a_room_waiting_and_a_notice() {
+        testing::reset();
+        set_now(1_000_000);
+        let memory = Memory::new();
+        let (mut bot, armed) = with_hub(&memory, Some("NOTICE"));
+        ctx().members().clear();
+        testing::answer(
+            "community.get_member",
+            Ok::<_, HostError>(member(OWNER, Some(HUB))),
+        );
+        standing(5);
+        testing::answer("channels.create", made("R1"));
+        hub_joined(&mut bot, &ctx(), OWNER, HUB);
+        let calls = testing::calls();
+        assert_eq!(named(&calls, "channels.create").len(), 1);
+        assert!(
+            named(&calls, "channels.set_overrides").is_empty(),
+            "no override for the owner"
+        );
+        assert!(
+            named(&calls, "voice_moderation.move_").is_empty(),
+            "no move"
+        );
+        let send = named(&calls, "messages.send");
+        assert_eq!(send.len(), 1);
+        assert_eq!(send[0].args[0], "\"NOTICE\"");
+        assert!(send[0].args[1].contains("<#R1>"), "{}", send[0].args[1]);
+        assert!(send[0].args[1].contains("community owner"));
+        assert!(send[0].args[1].contains("\"OWNER\""), "it notifies them");
+        let logged = named(&calls, "log.write");
+        assert_eq!(logged.len(), 1, "{logged:?}");
+        assert!(logged[0].args[1].contains("community owner"));
+        assert!(!logged[0].args[1].contains("FORBIDDEN"));
+        let room = bot.room("R1").unwrap();
+        assert_eq!(room.owner, OWNER);
+        assert_eq!(room.reserved_until, 1_000_000 + 60_000);
+        assert_eq!(armed.borrow().find("~timers:empty:R1").unwrap().1, 60_000);
+
+        // Back in the hub: sent back to their room, again without a move, and not logged again.
+        bot.in_hub.clear();
+        testing::answer(
+            "community.get_member",
+            Ok::<_, HostError>(member(OWNER, Some(HUB))),
+        );
+        standing(5);
+        hub_joined(&mut bot, &ctx(), OWNER, HUB);
+        let calls = testing::calls();
+        assert!(named(&calls, "voice_moderation.move_").is_empty());
+        assert!(named(&calls, "channels.create").is_empty());
+        assert!(named(&calls, "messages.send")[0].args[1].contains("<#R1>"));
+        assert!(named(&calls, "log.write").is_empty(), "logged once");
+
+        // Still waiting while they walk over; gone once the wait is over and nobody came.
+        set_now(1_030_000);
+        delete_if_empty(&mut bot, &ctx(), "R1");
+        assert!(named(&testing::calls(), "channels.delete").is_empty());
+        assert!(bot.room("R1").is_some());
+        set_now(1_060_000);
+        delete_if_empty(&mut bot, &ctx(), "R1");
+        assert_eq!(
+            named(&testing::calls(), "channels.delete")[0].args,
+            ["\"R1\""]
+        );
+        assert!(bot.room("R1").is_none());
+    }
+
+    /// An administrator whose role is above the bot's (the usual case): their room is made
+    /// and theirs, no override or move is tried, and they are told where it is.
+    #[test]
+    fn an_admin_above_the_bot_is_told_where_their_room_is() {
+        testing::reset();
+        set_now(0);
+        let memory = Memory::new();
+        let (mut bot, armed) = with_hub(&memory, Some("NOTICE"));
+        ctx().members().clear();
+        let mut admin = member("BOSS", Some(HUB));
+        admin.role_ids = vec!["ADMINS".into()];
+        testing::answer("community.get_member", Ok::<_, HostError>(admin));
+        standing(5);
+        testing::answer("channels.create", made("R1"));
+        perms(Permissions::KNOWN);
+        hub_joined(&mut bot, &ctx(), "BOSS", HUB);
+        let calls = testing::calls();
+        assert!(named(&calls, "channels.set_overrides").is_empty());
+        assert!(named(&calls, "voice_moderation.move_").is_empty());
+        let said = &named(&calls, "messages.send")[0].args[1];
+        assert!(
+            said.contains("<#R1>") && said.contains("join it yourself"),
+            "{said}"
+        );
+        let logged = named(&calls, "log.write");
+        assert_eq!(logged.len(), 1);
+        assert!(logged[0].args[1].contains("at or above my top role"));
+        assert_eq!(bot.room("R1").unwrap().owner, "BOSS");
+        assert_eq!(armed.borrow().find("~timers:empty:R1").unwrap().1, 60_000);
+    }
+
+    /// A member above the bot whose roles don't let them connect is told so.
+    #[test]
+    fn a_member_above_the_bot_who_cannot_connect_is_told() {
+        testing::reset();
+        set_now(0);
+        let memory = Memory::new();
+        let (mut bot, _) = with_hub(&memory, Some("NOTICE"));
+        ctx().members().clear();
+        let mut admin = member("BOSS", Some(HUB));
+        admin.role_ids = vec!["ADMINS".into()];
+        testing::answer("community.get_member", Ok::<_, HostError>(admin));
+        standing(5);
+        testing::answer("channels.create", made("R1"));
+        perms(Permissions::VIEW_CHANNEL);
+        hub_joined(&mut bot, &ctx(), "BOSS", HUB);
+        let calls = testing::calls();
+        assert!(named(&calls, "channels.set_overrides").is_empty());
+        assert!(named(&calls, "voice_moderation.move_").is_empty());
+        let said = &named(&calls, "messages.send")[0].args[1];
+        assert!(said.contains("don't let you connect"), "{said}");
+        assert!(bot.room("R1").is_some());
+    }
+
+    /// A member below the bot, with the bot's standing known: let in and moved, as before.
+    #[test]
+    fn a_member_below_the_bot_is_let_in_and_moved() {
+        testing::reset();
+        set_now(0);
+        let memory = Memory::new();
+        let (mut bot, _) = with_hub(&memory, Some("NOTICE"));
+        ctx().members().clear();
+        let mut sam = member("SAM", Some(HUB));
+        sam.role_ids = vec!["MODS".into()];
+        testing::answer("community.get_member", Ok::<_, HostError>(sam));
+        standing(5);
+        testing::answer("channels.create", made("R1"));
+        hub_joined(&mut bot, &ctx(), "SAM", HUB);
+        let calls = testing::calls();
+        let set = named(&calls, "channels.set_overrides");
+        assert_eq!(set.len(), 1);
+        assert!(set[0].args[1].contains("Member(\"SAM\")"));
+        assert_eq!(
+            named(&calls, "voice_moderation.move_")[0].args,
+            ["\"SAM\"", "\"R1\""]
+        );
+        assert!(named(&calls, "messages.send").is_empty());
+        assert!(named(&calls, "log.write").is_empty());
     }
 
     /// One room each, and not again and again.

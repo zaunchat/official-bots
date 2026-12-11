@@ -238,7 +238,7 @@
                 SubCommand {
                     name: "status",
                     name-localizations: [],
-                    description: "The hubs, the settings and the rooms open now",
+                    description: "The hubs, what I lack to run them, the settings and the rooms open now",
                     description-localizations: [],
                     options: [],
                 },

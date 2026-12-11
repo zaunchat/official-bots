@@ -17,6 +17,8 @@
 //! - `events/`: voice states, deleted channels, timers, and the start-up check.
 //! - `rooms.rs`: making, filling, emptying and deleting rooms, with the host calls they make.
 //! - `actions.rs`: what an owner can do to their room, shared by `/room` and the panel.
+//! - `standing.rs`: whom the bot can act on (the owner and members at or above its top role
+//!   it cannot); `setup.rs`: the setup check, what the bot lacks where and why.
 //! - `model.rs`: the settings, a room and their rules, with no host calls (tested natively).
 //! - `store.rs`, `clock.rs`: storage and time, behind seams tests use.
 //! - `text.rs`: the bot's words.
@@ -28,10 +30,12 @@ mod components;
 mod events;
 pub mod model;
 pub mod rooms;
+pub mod setup;
+pub mod standing;
 pub mod store;
 mod text;
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use zaun_bot::Scheduler;
 use zaun_bot::framework::{Framework, Router};
@@ -54,6 +58,8 @@ pub struct VoiceRooms {
     pub cooldowns: Cooldowns,
     /// Members the bot saw in a hub, so a mute or unmute there is not a second join.
     pub in_hub: HashMap<Id, Id>,
+    /// Members out of the bot's reach it already logged, so the log says it once.
+    pub out_of_reach: HashSet<Id>,
     /// The rooms, by channel id (read from storage on first use).
     rooms: Option<BTreeMap<Id, Room>>,
 }
@@ -74,6 +80,7 @@ impl VoiceRooms {
             timers,
             cooldowns: Cooldowns::default(),
             in_hub: HashMap::new(),
+            out_of_reach: HashSet::new(),
             rooms: None,
         }
     }
@@ -171,8 +178,11 @@ pub(crate) mod testkit {
 
     use zaun_bot::InteractionContext;
     use zaun_bot::kv::Memory;
+    use zaun_bot::permissions::EVERYONE_ROLE_ID;
     use zaun_bot::prelude::*;
-    use zaun_bot::types::Channel;
+    use zaun_bot::raw::community_settings::CommunityInfo;
+    use zaun_bot::testing;
+    use zaun_bot::types::{Channel, Role};
 
     use crate::VoiceRooms;
     use crate::clock::{Alarms, Armed};
@@ -272,6 +282,61 @@ pub(crate) mod testkit {
             detail: None,
             retry_after_ms: None,
         }
+    }
+
+    pub const OWNER: &str = "OWNER";
+
+    pub fn role(id: &str, position: u32, managed_by: Option<&str>) -> Role {
+        Role {
+            role_id: id.into(),
+            name: id.to_lowercase(),
+            color: None,
+            position,
+            permissions: 0,
+            managed_by: managed_by.map(str::to_owned),
+        }
+    }
+
+    /// Queues what [`crate::standing::Standing::read`] asks the host, in its order: the
+    /// community (owned by `OWNER`), the roles (`MODS` at 3, `ADMINS` at 8, the bot's own
+    /// `BOTROLE` at `top`) and the bot's member record (through a cleared member cache).
+    pub fn standing(top: u32) {
+        ctx().members().clear();
+        testing::answer(
+            "community_settings.get",
+            Ok::<_, HostError>(CommunityInfo {
+                community_id: "COMMUNITY".into(),
+                name: "c".into(),
+                description: None,
+                icon: None,
+                languages: vec![],
+                categories: vec![],
+                rules: vec![],
+                owner_id: OWNER.into(),
+                member_count: 3,
+                system_channel_id: None,
+                default_slowmode_s: 0,
+                review_failure: "open".into(),
+            }),
+        );
+        testing::answer(
+            "community.list_roles",
+            Ok::<_, HostError>(vec![
+                role(EVERYONE_ROLE_ID, 0, None),
+                role("MODS", 3, None),
+                role("BOTROLE", top, Some("BOT")),
+                role("ADMINS", 8, None),
+            ]),
+        );
+        let mut me = member(ME, None);
+        me.bot_id = Some("BOT".into());
+        me.role_ids = vec!["BOTROLE".into()];
+        testing::answer("community.get_member", Ok::<_, HostError>(me));
+    }
+
+    /// Queues the host's answer to the next permissions question.
+    pub fn perms(bits: Permissions) {
+        testing::answer("access.permissions_of", Ok::<u64, HostError>(bits.bits()));
     }
 
     /// The calls named `name` among `calls`.

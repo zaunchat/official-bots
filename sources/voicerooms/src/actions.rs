@@ -7,6 +7,7 @@ use zaun_bot::prelude::*;
 
 use crate::model::{self, MAX_LIMIT, Room};
 use crate::rooms::{self, clear, keep_out, let_in, sync_everyone};
+use crate::standing::{Reach, Standing};
 use crate::{VoiceRooms, text};
 
 /// One thing an owner does to their room.
@@ -77,12 +78,20 @@ pub fn run(
         Action::Lock | Action::Unlock => {
             room.locked = action == Action::Lock;
             sync_everyone(&mut room).map_err(|e| refused(&e))?;
-            text::locked(room.locked)
+            let mut said = text::locked(room.locked);
+            if room.locked {
+                said.push_str(shut_out(ctx, &room));
+            }
+            said
         }
         Action::Hide | Action::Show => {
             room.hidden = action == Action::Hide;
             sync_everyone(&mut room).map_err(|e| refused(&e))?;
-            text::hidden(room.hidden)
+            let mut said = text::hidden(room.hidden);
+            if room.hidden {
+                said.push_str(shut_out(ctx, &room));
+            }
+            said
         }
         Action::Invite(member) => invite(ctx, &mut room, &member)?,
         Action::Kick(member) => kick(ctx, &mut room, &member)?,
@@ -103,6 +112,27 @@ pub fn run(
     Ok(said)
 }
 
+/// A warning when `room`, now closed to `@everyone`, keeps its owner out: an owner the bot
+/// can't give an override (their role is above its own) whose roles alone don't let them in.
+fn shut_out(ctx: &Context, room: &Room) -> &'static str {
+    let reach = Standing::read(ctx).reach_id(ctx, &room.owner);
+    if reach != Reach::Above {
+        return "";
+    }
+    let needed = if room.hidden {
+        model::MEMBER_ALLOW
+    } else {
+        Permissions::CONNECT
+    };
+    match ctx
+        .channel(room.channel.as_str())
+        .permissions_for(&room.owner)
+    {
+        Ok(p) if !p.contains(needed) => text::shut_out_warning(),
+        _ => "",
+    }
+}
+
 fn invite(ctx: &Context, room: &mut Room, member: &str) -> Result<String, String> {
     if member == room.owner {
         return Err(text::already_yours().to_owned());
@@ -112,6 +142,10 @@ fn invite(ctx: &Context, room: &mut Room, member: &str) -> Result<String, String
     }
     if !room.invite(member) {
         return Err(text::list_full());
+    }
+    // Out of the bot's reach: noted, no override (the host would refuse it).
+    if !Standing::read(ctx).reach_id(ctx, member).acts() {
+        return Ok(text::invited_above(member));
     }
     match let_in(&room.channel, member) {
         Ok(()) => Ok(text::invited(member)),
@@ -128,6 +162,11 @@ fn kick(ctx: &Context, room: &mut Room, member: &str) -> Result<String, String> 
     if ctx.is_me(member) {
         return Err(text::not_me().to_owned());
     }
+    match Standing::read(ctx).reach_id(ctx, member) {
+        Reach::Owner => return Err(text::kick_owner().to_owned()),
+        Reach::Above => return Err(text::kick_above(member)),
+        Reach::Yes | Reach::Unknown => {}
+    }
     if !room.kick(member) {
         return Err(text::list_full());
     }
@@ -140,8 +179,8 @@ fn kick(ctx: &Context, room: &mut Room, member: &str) -> Result<String, String> 
         });
     }
     if room.has(member) {
+        // The member cache: the reach check above has just read them.
         let gone = ctx
-            .community()
             .members()
             .fetch(member)
             .and_then(|m| m.voice().disconnect());
@@ -365,6 +404,53 @@ mod tests {
         .unwrap();
         assert!(said.contains("<@ADMIN>"), "{said}");
         assert_eq!(bot.room("R1").unwrap().invited, ["ADMIN"]);
+    }
+
+    /// The community owner runs their room with `/room` like anyone: nothing needs an override
+    /// on them, and none is tried (handing it over leaves theirs alone; kicking them is said).
+    #[test]
+    fn the_owner_runs_their_room_without_overrides_on_them() {
+        testing::reset();
+        let memory = Memory::new();
+        let (mut bot, _) = with_hub(&memory, None);
+        let mut room = Room::new("R1", OWNER, HUB, 0);
+        room.join(OWNER);
+        room.join("ANA");
+        bot.save(room.clone());
+        standing(5);
+        run(&mut bot, &ctx(), OWNER, room, Action::Lock).unwrap();
+        let calls = testing::calls();
+        let set = named(&calls, "channels.set_overrides");
+        assert_eq!(set.len(), 1, "only @everyone's: {set:?}");
+        assert!(!set[0].args[1].contains("OWNER"));
+        // Someone else's room: kicking the owner out of it is refused before any call.
+        let mut other = Room::new("R2", "SAM", HUB, 0);
+        other.join("SAM");
+        bot.save(other.clone());
+        standing(5);
+        let err = run(&mut bot, &ctx(), "SAM", other, Action::Kick(OWNER.into())).unwrap_err();
+        assert!(err.contains("community owner"), "{err}");
+        assert!(named(&testing::calls(), "channels.set_overrides").is_empty());
+        // Handed over: the new owner let in, the old one's (none) left alone.
+        let room = bot.room("R1").unwrap();
+        standing(5);
+        testing::answer(
+            "community.get_member",
+            Ok::<_, HostError>(member("ANA", Some("R1"))),
+        );
+        run(
+            &mut bot,
+            &ctx(),
+            OWNER,
+            room,
+            Action::Transfer("ANA".into()),
+        )
+        .unwrap();
+        let calls = testing::calls();
+        let set = named(&calls, "channels.set_overrides");
+        assert_eq!(set.len(), 1, "{set:?}");
+        assert!(set[0].args[1].contains("Member(\"ANA\")"));
+        assert_eq!(bot.room("R1").unwrap().owner, "ANA");
     }
 
     #[test]
