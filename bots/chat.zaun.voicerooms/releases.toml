@@ -13,3 +13,15 @@ key = "tvnjYamqi2Tr-91dmYhWcCvUTVbqLfjlFghyAUqDNOQ"
 source_rev = "f8280f20dcf6468786e1329f32c630977a262b8c"
 repo_id = 1484110932
 date = "2026-12-11"
+
+[[release]]
+version = "1.0.1"
+channel = "stable"
+url = "https://github.com/zaunchat/official-bots/releases/download/voicerooms-v1.0.1/chat.zaun.voicerooms-1.0.1.zbot"
+sha3 = "9227cdd94ceead48fd611c2a04194945738a9f2916ba10960fc65882c88cf1b9"
+header_hash = "77a944559938b62bdaf325ac361091d879f07d6ef0993294cf41843048d43522"
+size = 864618
+key = "tvnjYamqi2Tr-91dmYhWcCvUTVbqLfjlFghyAUqDNOQ"
+source_rev = "f77053b4235c5c7a0cb93b925a0849f229ed4416"
+repo_id = 1484110932
+date = "2026-12-11"
