@@ -1,5 +1,5 @@
 app_id = "chat.zaun.reminders"
-version = "1.0.0"
+version = "1.0.1"
 name = "Reminders"
 description = "Set a reminder with /remind 10m text and get pinged in the same channel when it is due. /reminders lists yours and cancels one. Reminders survive restarts."
 # Sends the reminder in the channel where it was set, mentioning only the person who set it.
