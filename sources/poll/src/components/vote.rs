@@ -3,7 +3,6 @@
 //! the message can't be edited, the member is told privately that the vote counted.
 
 use zaun_bot::custom_id::Args;
-use zaun_bot::framework::HandlerResult;
 use zaun_bot::prelude::*;
 
 use crate::model::Vote;
@@ -25,25 +24,22 @@ fn parse(rest: &str) -> Option<(&str, usize)> {
 }
 
 /// `args` is the `custom_id` after `v:`.
-pub fn run(_: &mut PollBot, ctx: &Context, _: &ComponentData, mut args: Args) -> HandlerResult {
+pub fn run(_: &mut PollBot, _: &Context, click: &ComponentInteraction, mut args: Args) -> Result {
     let Some((poll_id, index)) = args.rest().and_then(parse) else {
         return Ok(());
     };
     let mut poll = store::load(poll_id).ok_or("This poll is closed.")?;
-    let Some(vote) = poll.vote(&ctx.member.member_id, index) else {
+    let Some(vote) = poll.vote(&click.member().member_id, index) else {
         return Ok(());
     };
     store::save(poll_id, &poll)
         .map_err(|_| "I couldn't record your vote. Try again in a moment.")?;
-    if ctx
-        .update_message(render::poll(poll_id, &poll, false))
-        .is_err()
-    {
+    if click.update(render::poll(poll_id, &poll, false)).is_err() {
         let note = match vote {
             Vote::Withdrawn => "Your vote was taken back.",
             Vote::Cast | Vote::Changed => "Your vote is in.",
         };
-        let _ = ctx.reply_ephemeral(note);
+        let _ = click.reply(CreateReply::from(note).ephemeral(true));
     }
     Ok(())
 }

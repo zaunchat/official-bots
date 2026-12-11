@@ -3,7 +3,7 @@
 //! them, that they can't.
 
 use zaun_bot::custom_id::Args;
-use zaun_bot::framework::{HandlerResult, ensure};
+use zaun_bot::framework::ensure;
 use zaun_bot::prelude::*;
 
 use crate::{PollBot, render, store};
@@ -17,16 +17,16 @@ pub fn custom_id(poll_id: &str) -> String {
 }
 
 /// `args` is the `custom_id` after `c:`, the poll's id.
-pub fn run(_: &mut PollBot, ctx: &Context, _: &ComponentData, mut args: Args) -> HandlerResult {
+pub fn run(_: &mut PollBot, _: &Context, click: &ComponentInteraction, mut args: Args) -> Result {
     let Some(poll_id) = args.rest() else {
         return Ok(());
     };
     let poll = store::load(poll_id).ok_or("This poll is already closed.")?;
     ensure(
-        poll.author == ctx.member.member_id,
+        poll.author == click.member().member_id,
         "Only the person who asked can close this poll.",
     )?;
     store::delete(poll_id);
-    let _ = ctx.update_message(render::poll(poll_id, &poll, true));
+    let _ = click.update(render::poll(poll_id, &poll, true));
     Ok(())
 }

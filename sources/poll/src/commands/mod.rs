@@ -23,11 +23,13 @@ mod tests {
     use std::cell::RefCell;
     use std::rc::Rc;
 
-    use zaun_bot::Context;
     use zaun_bot::framework::Router;
     use zaun_bot::types::{
         CommandData, CommandKind, ComponentData, Member, OptionKind, OptionValue, ReceivedOption,
         Resolved,
+    };
+    use zaun_bot::{
+        CommandInteraction, ComponentInteraction, Context, Interaction, InteractionContext,
     };
 
     use crate::PollBot;
@@ -46,8 +48,8 @@ mod tests {
         assert_eq!(now, std::fs::read_to_string(path).unwrap_or_default());
     }
 
-    fn ctx() -> Context {
-        Context {
+    fn ctx() -> InteractionContext {
+        InteractionContext {
             id: "I".to_owned(),
             bot_id: "BOT".to_owned(),
             channel_id: "C".to_owned(),
@@ -106,6 +108,14 @@ mod tests {
         }
     }
 
+    fn command(data: CommandData) -> Interaction {
+        Interaction::Command(CommandInteraction::new(ctx(), data))
+    }
+
+    fn button(id: &str) -> Interaction {
+        Interaction::Button(ComponentInteraction::new(ctx(), click(id)))
+    }
+
     fn router(said: &Rc<RefCell<Vec<String>>>) -> Router<PollBot> {
         let log = said.clone();
         super::router().on_error(move |_, e| log.borrow_mut().push(e.message().to_owned()))
@@ -118,7 +128,11 @@ mod tests {
         let said = Rc::default();
         let mut router = router(&said);
         for cmd in [poll("  ", ""), poll("Lunch?", "pizza")] {
-            assert!(router.dispatch_command(&mut PollBot, ctx(), cmd).is_none());
+            assert!(
+                router
+                    .dispatch(&mut PollBot, &Context::default(), command(cmd))
+                    .is_none()
+            );
         }
         assert_eq!(
             *said.borrow(),
@@ -140,7 +154,7 @@ mod tests {
         for id in ["v", "c", "v:P", "v:P:x"] {
             assert!(
                 router
-                    .dispatch_component(&mut PollBot, ctx(), click(id))
+                    .dispatch(&mut PollBot, &Context::default(), button(id))
                     .is_none()
             );
         }
@@ -148,7 +162,7 @@ mod tests {
         for id in ["x:P", "vote:P:1", "close:P"] {
             assert!(
                 router
-                    .dispatch_component(&mut PollBot, ctx(), click(id))
+                    .dispatch(&mut PollBot, &Context::default(), button(id))
                     .is_some()
             );
         }

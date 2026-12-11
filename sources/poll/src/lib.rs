@@ -28,7 +28,7 @@ use zaun_bot::prelude::*;
 pub(crate) struct PollBot;
 
 /// No events or timers: every interaction goes through the router.
-impl Bot for PollBot {}
+impl EventHandler for PollBot {}
 
 impl Framework for PollBot {
     fn router() -> Router<Self> {
