@@ -6,9 +6,10 @@
 //! still deleted after it.
 
 use serde::{Deserialize, Serialize};
+use zaun_bot::ChannelHandle;
 use zaun_bot::prelude::*;
+use zaun_bot::raw::timers;
 use zaun_bot::time::now_ms as now;
-use zaun_bot::{messages, timers};
 
 use crate::store;
 
@@ -48,8 +49,8 @@ impl Notices {
 
     /// Posts `text` in `channel`, to be deleted after [`NOTICE_MS`].
     pub fn post(&mut self, channel: &str, text: String) -> Result<(), HostError> {
-        let body = Reply::new().content(text).silent().build();
-        let message = messages::send(channel, &body, None)?;
+        let message =
+            ChannelHandle::new(channel).send(CreateMessage::new().content(text).silent())?;
         self.waiting.push(Notice {
             channel: channel.to_owned(),
             message,
@@ -58,7 +59,7 @@ impl Notices {
         if self.waiting.len() > MAX_WAITING {
             let extra = self.waiting.len() - MAX_WAITING;
             for old in self.waiting.drain(..extra) {
-                let _ = messages::delete(&old.channel, &old.message);
+                let _ = delete(&old);
             }
         }
         let _ = store::save(store::NOTICES, &self.waiting);
@@ -75,7 +76,7 @@ impl Notices {
         let due: Vec<Notice> = due;
         for notice in &due {
             // Already gone (a moderator deleted it) is fine.
-            if let Err(e) = messages::delete(&notice.channel, &notice.message) {
+            if let Err(e) = delete(notice) {
                 log_info!("notice not deleted: {}", e.code);
             }
         }
@@ -98,4 +99,11 @@ impl Notices {
             Err(e) => log_info!("no timer for the notices: {}", e.code),
         }
     }
+}
+
+/// Deletes a notice's message.
+fn delete(notice: &Notice) -> Result<(), HostError> {
+    ChannelHandle::new(notice.channel.as_str())
+        .messages()
+        .delete(&notice.message)
 }

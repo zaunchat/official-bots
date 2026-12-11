@@ -8,7 +8,7 @@ use crate::Counting;
 use crate::game::{STALE_MS, parse_number};
 use zaun_bot::time::now_ms;
 
-pub fn handle(bot: &mut Counting, ctx: &EventContext, message: &Message) {
+pub fn handle(bot: &mut Counting, ctx: &Context, message: &Message) {
     if bot.game.channel.as_deref() != Some(&message.channel_id) || ctx.is_me(&message.author_id) {
         return;
     }
@@ -25,7 +25,7 @@ pub fn handle(bot: &mut Counting, ctx: &EventContext, message: &Message) {
     if number.is_none()
         && !message.content.trim().is_empty()
         && message.interaction.is_none()
-        && !super::message_created::is_bot(bot, &message.author_id)
+        && !super::message_created::is_bot(bot, ctx, &message.author_id)
     {
         remove(bot, message);
     }

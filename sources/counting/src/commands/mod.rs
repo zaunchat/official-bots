@@ -27,10 +27,10 @@ mod tests {
     use std::cell::RefCell;
     use std::rc::Rc;
 
-    use zaun_bot::Context;
     use zaun_bot::types::{
         CommandData, CommandKind, Member, OptionKind, OptionValue, ReceivedOption, Resolved,
     };
+    use zaun_bot::{CommandInteraction, Context, Interaction, InteractionContext};
 
     use crate::Counting;
 
@@ -47,8 +47,8 @@ mod tests {
         assert_eq!(now, std::fs::read_to_string(path).unwrap_or_default());
     }
 
-    fn ctx() -> Context {
-        Context {
+    fn ctx() -> InteractionContext {
+        InteractionContext {
             id: "I".to_owned(),
             bot_id: "BOT".to_owned(),
             channel_id: "C".to_owned(),
@@ -67,6 +67,10 @@ mod tests {
             message: None,
             created_at: 0,
         }
+    }
+
+    fn run(data: CommandData) -> Interaction {
+        Interaction::Command(CommandInteraction::new(ctx(), data))
     }
 
     fn admin(sub: &str, options: Vec<(&str, OptionKind, OptionValue)>) -> CommandData {
@@ -112,7 +116,11 @@ mod tests {
             admin("set-count", vec![]),
             admin("set-channel", vec![]),
         ] {
-            assert!(router.dispatch_command(&mut bot, ctx(), cmd).is_none());
+            assert!(
+                router
+                    .dispatch(&mut bot, &Context::default(), run(cmd))
+                    .is_none()
+            );
         }
         assert_eq!(
             *said.borrow(),
@@ -126,7 +134,7 @@ mod tests {
         assert_eq!(bot.game, crate::game::Game::default());
         assert!(
             router
-                .dispatch_command(&mut bot, ctx(), admin("other", vec![]))
+                .dispatch(&mut bot, &Context::default(), run(admin("other", vec![])))
                 .is_some()
         );
     }

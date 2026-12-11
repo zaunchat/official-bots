@@ -5,8 +5,9 @@
 //!
 //! How the code is laid out (every official bot follows it):
 //!
-//! - `lib.rs` (this file): the bot's state, the [`Bot`] impl, which only hands each event to its
-//!   handler, and the [`Framework`] impl, which routes the commands (`zaun_bot::framework`).
+//! - `lib.rs` (this file): the bot's state, the [`EventHandler`] impl, which only hands each
+//!   event to its handler, and the [`Framework`] impl, which routes the commands
+//!   (`zaun_bot::framework`).
 //! - `commands/`: one file per slash command, holding its definition and its handlers.
 //! - `events/`: one file per kind of event the bot reacts to.
 //! - `game.rs`: the counting rules, with no host calls, so they are tested natively.
@@ -49,38 +50,46 @@ impl Counting {
     }
 }
 
-impl Bot for Counting {
-    fn on_start(&mut self, _: &Config) {
+impl EventHandler for Counting {
+    fn start(&mut self, _: &Context, _: &Config) -> Result {
         self.game = store::load(store::GAME);
         self.notices = Notices::load();
+        Ok(())
     }
 
-    fn on_message_create(&mut self, ctx: EventContext, message: Message, is_dm: bool) {
-        if !is_dm {
-            events::message_created::handle(self, &ctx, &message);
-        }
+    fn message_create(&mut self, ctx: &Context, message: Message) -> Result {
+        events::message_created::handle(self, ctx, &message);
+        Ok(())
     }
 
-    fn on_message_update(
+    /// Direct messages are not counted.
+    fn direct_message(&mut self, _: &Context, _: Message) -> Result {
+        Ok(())
+    }
+
+    fn message_update(
         &mut self,
-        ctx: EventContext,
+        ctx: &Context,
         _before: Option<String>,
         message: Message,
-        _is_dm: bool,
-    ) {
-        events::message_edited::handle(self, &ctx, &message);
+    ) -> Result {
+        events::message_edited::handle(self, ctx, &message);
+        Ok(())
     }
 
-    fn on_message_delete(&mut self, _: EventContext, channel_id: String, message_id: String) {
+    fn message_delete(&mut self, _: &Context, channel_id: Id, message_id: Id) -> Result {
         events::message_deleted::handle(self, &channel_id, &[message_id]);
+        Ok(())
     }
 
-    fn on_message_delete_bulk(&mut self, _: EventContext, channel_id: String, ids: Vec<String>) {
+    fn message_delete_bulk(&mut self, _: &Context, channel_id: Id, ids: Vec<Id>) -> Result {
         events::message_deleted::handle(self, &channel_id, &ids);
+        Ok(())
     }
 
-    fn on_timer(&mut self, _id: u64, tag: String) {
+    fn timer(&mut self, _: &Context, _id: u64, tag: String) -> Result {
         events::timer::handle(self, &tag);
+        Ok(())
     }
 }
 

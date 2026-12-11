@@ -15,7 +15,7 @@ use crate::{Counting, text};
 /// The reaction on every multiple of 1000.
 const MILESTONE_EMOJI: &str = "🎉";
 
-pub fn handle(bot: &mut Counting, ctx: &EventContext, message: &Message) {
+pub fn handle(bot: &mut Counting, ctx: &Context, message: &Message) {
     if bot.game.channel.as_deref() != Some(&message.channel_id)
         || ctx.is_me(&message.author_id)
         || message.interaction.is_some()
@@ -28,7 +28,7 @@ pub fn handle(bot: &mut Counting, ctx: &EventContext, message: &Message) {
     if message.content.trim().is_empty() && message.attachments.is_empty() {
         return;
     }
-    if is_bot(bot, &message.author_id) {
+    if is_bot(bot, ctx, &message.author_id) {
         return;
     }
     // Only a message newer than every one judged, and fresh: one the host hands over again
@@ -74,11 +74,15 @@ pub fn handle(bot: &mut Counting, ctx: &EventContext, message: &Message) {
 }
 
 /// Whether `member_id` is a bot (looked up once; unknown means a person). Bots never count.
-pub fn is_bot(bot: &mut Counting, member_id: &str) -> bool {
+pub fn is_bot(bot: &mut Counting, ctx: &Context, member_id: &str) -> bool {
     if let Some(&known) = bot.bots.get(member_id) {
         return known;
     }
-    let is_bot = zaun_bot::community::get_member(member_id).is_ok_and(|m| m.is_bot());
+    let is_bot = ctx
+        .community()
+        .members()
+        .fetch(member_id)
+        .is_ok_and(|m| m.is_bot());
     if bot.bots.len() > 10_000 {
         bot.bots.clear();
     }
