@@ -14,6 +14,9 @@ official registry:
 | [Quran](quran/) | `chat.zaun.quran` | `/ayah`, `/surah`, `/search`, `/random`, a daily aya, and `/recite` in voice, from quran.com |
 | [Tickets](tickets/) | `chat.zaun.tickets` | support tickets: a panel button opens a private channel per ticket with the staff; claim, close, reopen, transcripts (zaun:bot 1.0) |
 | [Giveaway](giveaway/) | `chat.zaun.giveaway` | `/giveaway start` with an Enter button; winners drawn at random at the deadline; end early, reroll, cancel, list |
+| [Voice rooms](voicerooms/) | `chat.zaun.voicerooms` | join a hub, get a voice room of your own: rename, limit, lock, hide, invite, kick, hand over; it goes once empty (zaun:bot 1.1) |
+| [Self-roles](selfroles/) | `chat.zaun.selfroles` | role menus members pick their own roles from: buttons or a select, one or many, a required role and a cap; never hands out powerful roles unless the owner allows (zaun:bot 1.1) |
+| [Verify](verify/) | `chat.zaun.verify` | new members pass a check (a button, a code in a picture, a picture pick or a question) before they get the Verified role; tries, cooldowns, optional kick, staff log, stricter during raids (zaun:bot 1.1) |
 
 ## How a bot is laid out
 

@@ -1,0 +1,34 @@
+app_id = "chat.zaun.verify"
+version = "1.0.0"
+name = "Verify"
+description = "New members pass a check before they get your Verified role: a button, a code in a picture, picking a named picture, or your question. Another kind of challenge is always there without a picture. Limited tries, cooldowns, optional kick, staff log, stricter during raids. Set up with /verify setup."
+# VIEW_CHANNEL, SEND_MESSAGES, EMBED_LINKS: the panel (an embed with buttons) and the staff log.
+# ATTACH_FILES: the picture challenge is a PNG the bot draws and posts in the panel's channel.
+# MANAGE_ROLES: gives members the Verified role (and makes it when asked), and /verify lock sets
+#   channel overrides: @everyone kept out, the Verified role and the bot let in. A bot may set in
+#   an override only bits it holds, which VIEW_CHANNEL and SEND_MESSAGES already are.
+# KICK_MEMBERS: only used when the staff turn on /verify kick (off by default): members still
+#   unverified that many minutes after joining are kicked.
+permissions = [
+    "VIEW_CHANNEL",
+    "SEND_MESSAGES",
+    "EMBED_LINKS",
+    "ATTACH_FILES",
+    "MANAGE_ROLES",
+    "KICK_MEMBERS",
+]
+# `members`: member.joined (raid counting, the time to verify) and member.left (forgetting them).
+events = ["members"]
+
+[capabilities]
+# Join and leave events; reading one member before a kick (do they have the role by now?), and
+# the bot's own roles, so it never offers a role at or above its own.
+members = true
+# Uploading the picture challenge.
+attachments = true
+# The kicks of unverified members, and a cleanup every minute that deletes expired challenges.
+timers = true
+# The settings; each open challenge (its answer and expiry) and each member's failed tries, until
+# they verify, leave or it expires; when raid mode ends; and the waiting kicks (member id and
+# time). Nothing else about members.
+storage_bytes = 262144

@@ -1,0 +1,32 @@
+# How the bot is presented.
+# Format: https://github.com/zaunchat/zaun-registry/blob/main/schemas/listing.schema.json
+
+publisher = "zaun"
+summary = "New members pass a check for your Verified role: a button, a picture code, a picture pick or your question. Stricter in raids."
+categories = ["moderation", "community", "utility"]
+tags = ["verification", "captcha", "raid", "onboarding", "security"]
+license = "MIT OR Apache-2.0"
+icon = "icon.png"
+
+[source]
+repo = "https://github.com/zaunchat/official-bots"
+
+[links]
+docs = "https://github.com/zaunchat/official-bots/tree/main/sources/verify"
+support = "https://github.com/zaunchat/official-bots/issues"
+
+[[commands]]
+name = "verify"
+description = "Set up verification: the role, panel, challenge, locked channels, tries, kicks, staff log, raids."
+
+[why]
+VIEW_CHANNEL = "To see the panel's channel, the staff log and the channels you lock."
+SEND_MESSAGES = "To post the Verify panel and the staff log."
+EMBED_LINKS = "The panel and the staff log entries are embeds."
+ATTACH_FILES = "The picture challenge is a PNG the bot draws and posts in the panel's channel for the member, then deletes."
+MANAGE_ROLES = "Gives members the Verified role (and makes it when you ask), and /verify lock keeps a channel for verified members with permission overrides."
+KICK_MEMBERS = "Only when you turn on /verify kick (off by default): members still unverified that many minutes after joining are kicked."
+members = "Hears when members join (to count raids and start the time to verify) and leave, reads a member before a kick, and reads its own roles so it never hands out a role above its own."
+attachments = "To upload the picture challenge."
+timers = "Kicks members who don't verify in time, and deletes expired challenges every minute."
+storage_bytes = "Keeps the settings, each open challenge and failed tries until the member verifies, leaves or it expires, and the waiting kicks. Nothing else about members."

@@ -206,6 +206,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "selfroles"
+version = "1.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "zaun-bot",
+]
+
+[[package]]
 name = "semver"
 version = "1.0.28"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -296,6 +305,24 @@ name = "unicode-xid"
 version = "0.2.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ebc1c04c71510c7f702b52b7c350734c9ff1295c464a03335b00bb84fc54f853"
+
+[[package]]
+name = "verify"
+version = "1.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "zaun-bot",
+]
+
+[[package]]
+name = "voicerooms"
+version = "1.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "zaun-bot",
+]
 
 [[package]]
 name = "wasm-encoder"
