@@ -1,7 +1,6 @@
 //! `/surah al-kahf`: a sura's names, meaning, place and order of revelation and length, from
 //! the built-in list (no request). Everyone sees the answer.
 
-use zaun_bot::framework::HandlerResult;
 use zaun_bot::prelude::*;
 
 use crate::QuranBot;
@@ -10,21 +9,21 @@ use crate::{find, text};
 
 pub const NAME: &str = "surah";
 
-pub fn definition() -> SlashCommand {
-    SlashCommand::new(
+pub fn definition() -> CreateCommand {
+    CreateCommand::new(
         NAME,
         "A sura's names, meaning, place of revelation and length",
     )
     .option(
-        CommandOptionBuilder::string("surah", "Its number or name, like 18 or al-kahf")
+        CreateCommandOption::string("surah", "Its number or name, like 18 or al-kahf")
             .required()
             .length(1, 40)
             .autocomplete(),
     )
 }
 
-pub fn run(_: &mut QuranBot, ctx: &Context, command: &CommandData) -> HandlerResult {
-    let query = command.str("surah").unwrap_or_default();
+pub fn run(_: &mut QuranBot, _: &Context, command: &CommandInteraction) -> Result {
+    let query = command.option("surah").string().unwrap_or_default();
     let Some(c) = find::suras(chapters(), query).first().copied() else {
         return Err(format!(
             "I don't know the sura \"{query}\". Try its number (1 to 114) or a \
@@ -32,13 +31,17 @@ pub fn run(_: &mut QuranBot, ctx: &Context, command: &CommandData) -> HandlerRes
         )
         .into());
     };
-    let _ = ctx.reply(Reply::new().embed(text::sura_embed(c)));
+    let _ = command.reply(CreateReply::new().embed(text::sura_embed(c)));
     Ok(())
 }
 
 /// The suras whose number or name starts like what is typed, with their meaning and Arabic
 /// name.
-pub fn autocomplete(_: &mut QuranBot, _: &Context, command: &CommandData) -> Vec<Choice> {
+pub fn autocomplete(
+    _: &mut QuranBot,
+    _: &Context,
+    command: &AutocompleteInteraction,
+) -> Vec<Choice> {
     let Some(typed) = super::typed(command, "surah") else {
         return Vec::new();
     };

@@ -251,8 +251,11 @@ pub fn encode(text: &str) -> String {
 }
 
 /// One GET of `url`, with these extra headers.
-fn fetch(url: &str, headers: Vec<(String, String)>) -> Result<zaun_bot::http::Response, ApiError> {
-    use zaun_bot::http::{HttpError, Request};
+fn fetch(
+    url: &str,
+    headers: Vec<(String, String)>,
+) -> Result<zaun_bot::raw::http::Response, ApiError> {
+    use zaun_bot::raw::http::{HttpError, Request};
     let req = Request {
         method: "GET".to_owned(),
         url: url.to_owned(),
@@ -260,7 +263,7 @@ fn fetch(url: &str, headers: Vec<(String, String)>) -> Result<zaun_bot::http::Re
         body: None,
         timeout_ms: Some(TIMEOUT_MS),
     };
-    let res = zaun_bot::http::fetch(&req).map_err(|e| {
+    let res = zaun_bot::raw::http::fetch(&req).map_err(|e| {
         ApiError::Unreachable(match e {
             HttpError::NotGranted(_) => "the owner hasn't granted me access to it".to_owned(),
             HttpError::Timeout => "it took too long".to_owned(),
@@ -324,7 +327,7 @@ pub fn audio_page(reciter: u32, sura: u16, page: u16) -> Result<Vec<(u16, String
 }
 
 /// The total length in a `Content-Range` answer (`bytes 0-3145727/5273815`).
-fn range_total(res: &zaun_bot::http::Response) -> Option<u64> {
+fn range_total(res: &zaun_bot::raw::http::Response) -> Option<u64> {
     res.headers
         .iter()
         .find(|(k, _)| k.eq_ignore_ascii_case("content-range"))

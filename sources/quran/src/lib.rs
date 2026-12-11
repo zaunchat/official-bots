@@ -9,7 +9,7 @@
 //!
 //! How the code is laid out (every official bot follows it):
 //!
-//! - `lib.rs` (this file): the bot's state, the [`Bot`] impl, which hands each event and timer
+//! - `lib.rs` (this file): the bot's state, the [`EventHandler`] impl, which hands each event and timer
 //!   to its handler, and the [`Framework`] impl, whose router (`commands/mod.rs`) sends each
 //!   command and its autocomplete to its own handler.
 //! - `commands/`: one file per slash command, holding its definition, what it does and its
@@ -77,24 +77,27 @@ impl QuranBot {
     }
 }
 
-impl Bot for QuranBot {
-    fn on_start(&mut self, _: &Config) {
+impl EventHandler for QuranBot {
+    fn start(&mut self, _: &Context, _: &Config) -> Result {
         self.daily = store::load_daily();
+        Ok(())
     }
 
     /// The commands themselves come from the router ([`App`] lists them first).
-    fn commands(&mut self, _: &Config) -> Vec<ApplicationCommand> {
+    fn commands(&mut self, _: &Config) -> Vec<CreateCommand> {
         // Timers do not survive a restart: set the next daily one again.
         events::timer::tick(self);
         Vec::new()
     }
 
-    fn on_timer(&mut self, _id: u64, tag: String) {
+    fn timer(&mut self, _: &Context, _id: u64, tag: String) -> Result {
         events::timer::handle(self, &tag);
+        Ok(())
     }
 
-    fn on_voice_event(&mut self, event: VoiceEvent) {
+    fn voice_event(&mut self, _: &Context, event: VoiceEvent) -> Result {
         events::voice::handle(self, event);
+        Ok(())
     }
 }
 

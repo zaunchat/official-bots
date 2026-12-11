@@ -41,9 +41,9 @@ fn arabic_line(text: &str, n: u16) -> String {
 }
 
 /// The embed for `verses` (one sura's, in order): `/ayah`, `/random` and the daily aya.
-pub fn ayat_embed(c: &Chapter, verses: &[Verse], show: Show) -> EmbedBuilder {
+pub fn ayat_embed(c: &Chapter, verses: &[Verse], show: Show) -> CreateEmbed {
     let (Some(first), Some(last)) = (verses.first(), verses.last()) else {
-        return EmbedBuilder::new().description("Nothing to show.");
+        return CreateEmbed::new().description("Nothing to show.");
     };
     let mut text = String::new();
     // The basmala before a sura's first aya (it is aya 1 of sura 1 itself; sura 9 has none).
@@ -81,7 +81,7 @@ pub fn ayat_embed(c: &Chapter, verses: &[Verse], show: Show) -> EmbedBuilder {
     } else {
         format!("{}:{}-{}", c.id, first.verse_number, shown)
     };
-    EmbedBuilder::new()
+    CreateEmbed::new()
         .title(format!(
             "{} ({}) {span}",
             c.name_simple, c.translated_name.name
@@ -93,13 +93,13 @@ pub fn ayat_embed(c: &Chapter, verses: &[Verse], show: Show) -> EmbedBuilder {
 }
 
 /// The facts about a sura: `/surah`.
-pub fn sura_embed(c: &Chapter) -> EmbedBuilder {
+pub fn sura_embed(c: &Chapter) -> CreateEmbed {
     let place = match c.revelation_place.as_str() {
         "makkah" => "Mecca (Meccan)",
         "madinah" => "Medina (Medinan)",
         other => other,
     };
-    EmbedBuilder::new()
+    CreateEmbed::new()
         .title(format!("{}. {} · {}", c.id, c.name_simple, c.name_arabic))
         .url(format!("https://quran.com/{}", c.id))
         .color(TEAL)
@@ -179,7 +179,7 @@ mod tests {
         .unwrap()
     }
 
-    fn desc(e: EmbedBuilder) -> (String, String, String) {
+    fn desc(e: CreateEmbed) -> (String, String, String) {
         let e = e.build();
         (
             e.title.unwrap_or_default(),

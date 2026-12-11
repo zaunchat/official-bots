@@ -41,7 +41,7 @@ pub fn router() -> Router<QuranBot> {
 }
 
 /// What a member is typing in `option`, trimmed; `None` while they type in another option.
-fn typed<'c>(command: &'c CommandData, option: &str) -> Option<&'c str> {
+fn typed<'c>(command: &'c AutocompleteInteraction, option: &str) -> Option<&'c str> {
     match command.focused() {
         Some((name, OptionValue::Text(typed))) if name == option => Some(typed.trim()),
         _ => None,
@@ -49,16 +49,16 @@ fn typed<'c>(command: &'c CommandData, option: &str) -> Option<&'c str> {
 }
 
 /// The `show` option of `/ayah` and `/random`.
-fn show_option() -> CommandOptionBuilder {
-    CommandOptionBuilder::string("show", "Arabic and English (the default), or one")
+fn show_option() -> CreateCommandOption {
+    CreateCommandOption::string("show", "Arabic and English (the default), or one")
         .choice("Arabic and English", "both")
         .choice("Arabic only", "arabic")
         .choice("English only", "english")
 }
 
 /// What the member picked in `show` (both languages when nothing).
-fn show(command: &CommandData) -> Show {
-    match command.str("show") {
+fn show(command: &CommandInteraction) -> Show {
+    match command.option("show").string().ok() {
         Some("arabic") => Show::Arabic,
         Some("english") => Show::English,
         _ => Show::Both,
@@ -92,15 +92,16 @@ fn sura_choices(typed: &str, whole: bool) -> Vec<Choice> {
 
 #[cfg(test)]
 mod tests {
+    use zaun_bot::InteractionContext;
     use zaun_bot::prelude::*;
     use zaun_bot::types::{
-        ChoiceValue, CommandKind, OptionKind, OptionValue, ReceivedOption, Resolved,
+        ChoiceValue, CommandData, CommandKind, OptionKind, OptionValue, ReceivedOption, Resolved,
     };
 
     use crate::QuranBot;
 
-    fn ctx() -> Context {
-        Context {
+    fn ctx() -> InteractionContext {
+        InteractionContext {
             id: "I1".to_owned(),
             bot_id: "BOT".to_owned(),
             channel_id: "C1".to_owned(),
@@ -148,11 +149,17 @@ mod tests {
 
     /// The first suggestion's value (`Some(None)`: no suggestion; `None`: no route answered).
     fn first(name: &str, option: &str, typed: &str) -> Option<Option<String>> {
-        let choices = super::router().dispatch_autocomplete(
+        let interaction = AutocompleteInteraction::new(ctx(), typing(name, option, typed));
+        let responses = interaction.responses();
+        let unrouted = super::router().dispatch(
             &mut QuranBot::default(),
-            &ctx(),
-            &typing(name, option, typed),
-        )?;
+            &Context::default(),
+            Interaction::Autocomplete(interaction),
+        );
+        if unrouted.is_some() {
+            return None;
+        }
+        let choices = responses.take();
         Some(choices.first().map(|c| match &c.value {
             ChoiceValue::Text(v) => v.clone(),
             other => format!("{other:?}"),
@@ -178,6 +185,43 @@ mod tests {
     /// The command definitions members see, as they were before the framework
     /// (`commands.snap`): any change to a name, description, option, permission or the order
     /// shows here.
+    /// Runs `/name sub` (no options) through the router; the host calls it made.
+    fn run(name: &str, sub: Option<&str>) -> Vec<zaun_bot::testing::Call> {
+        zaun_bot::testing::reset();
+        let mut data = typing(name, "x", "");
+        data.options.clear();
+        data.sub_command = sub.map(str::to_owned);
+        let interaction = Interaction::Command(CommandInteraction::new(ctx(), data));
+        let unrouted =
+            super::router().dispatch(&mut QuranBot::default(), &Context::default(), interaction);
+        assert!(unrouted.is_none());
+        zaun_bot::testing::calls()
+    }
+
+    /// Settings answers stay private to whoever asked (the ephemeral flag), and a refusal that comes
+    /// before any work is answered the same way.
+    #[test]
+    fn private_answers_stay_private() {
+        let calls = run("quran-daily", Some("show"));
+        assert_eq!(calls.len(), 1, "{calls:?}");
+        assert_eq!(calls[0].name, "interactions.respond");
+        assert!(calls[0].args[1].contains("The daily aya is off."));
+        assert!(
+            calls[0].args[1].contains("MessageFlags(EPHEMERAL)"),
+            "{:?}",
+            calls[0]
+        );
+
+        let calls = run("recite-stop", None);
+        assert!(calls[0].args[1].contains("I'm not reciting."));
+        assert!(calls[0].args[1].contains("MessageFlags(EPHEMERAL)"));
+
+        // `/recite` with no reference: refused before joining voice or fetching anything.
+        let calls = run("recite", None);
+        assert_eq!(calls.len(), 1, "{calls:?}");
+        assert!(calls[0].args[1].contains("MessageFlags(EPHEMERAL)"));
+    }
+
     #[test]
     fn definitions_are_unchanged() {
         let now = format!("{:#?}", super::router().commands());

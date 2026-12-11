@@ -1,5 +1,5 @@
 app_id = "chat.zaun.quran"
-version = "1.1.1"
+version = "1.1.2"
 name = "Quran"
 description = "/ayah 2:255 shows an aya in Arabic with Pickthall's English, /surah a sura's facts, /search finds ayat, /random picks one, /quran-daily posts one a day, and /recite recites in your voice channel. Text, search and recitations come from quran.com."
 # Answers with embeds; posts the daily aya; joins your voice channel to recite.

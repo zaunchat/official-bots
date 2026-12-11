@@ -1,9 +1,10 @@
 //! The daily aya's timer: when it fires, today's aya is posted in the channel `/quran-daily`
 //! picked (once a day, at the hour picked), and the timer is set again for the next one.
 
+use zaun_bot::ChannelHandle;
 use zaun_bot::prelude::*;
+use zaun_bot::raw::timers;
 use zaun_bot::time::now_ms;
-use zaun_bot::timers;
 
 use crate::QuranBot;
 use crate::api;
@@ -39,12 +40,11 @@ pub fn tick(bot: &mut QuranBot) {
         let (s, n) = aya_of_day(today);
         match (chapter(s), api::verses(s, n, n)) {
             (Some(c), Ok(v)) => {
-                let body = Reply::new()
+                let body = CreateMessage::new()
                     .content("**The aya of the day**")
                     .embed(ayat_embed(c, &v, Show::Both))
-                    .silent()
-                    .build();
-                match zaun_bot::messages::send(&channel, &body, None) {
+                    .silent();
+                match ChannelHandle::new(channel).send(body) {
                     Ok(_) => {
                         bot.daily.last_day = Some(today);
                         if let Err(code) = bot.save() {
