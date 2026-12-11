@@ -28,7 +28,9 @@ pub fn handle(bot: &mut Counting, ctx: &Context, message: &Message) {
     if message.content.trim().is_empty() && message.attachments.is_empty() {
         return;
     }
-    if is_bot(bot, ctx, &message.author_id) {
+    // Bots never count. Unknown means a person; the SDK's member cache asks the host at most
+    // once per member (none on a host that hands over the author).
+    if message.author().is_bot() {
         return;
     }
     // Only a message newer than every one judged, and fresh: one the host hands over again
@@ -71,21 +73,4 @@ pub fn handle(bot: &mut Counting, ctx: &Context, message: &Message) {
             }
         }
     }
-}
-
-/// Whether `member_id` is a bot (looked up once; unknown means a person). Bots never count.
-pub fn is_bot(bot: &mut Counting, ctx: &Context, member_id: &str) -> bool {
-    if let Some(&known) = bot.bots.get(member_id) {
-        return known;
-    }
-    let is_bot = ctx
-        .community()
-        .members()
-        .fetch(member_id)
-        .is_ok_and(|m| m.is_bot());
-    if bot.bots.len() > 10_000 {
-        bot.bots.clear();
-    }
-    bot.bots.insert(member_id.to_owned(), is_bot);
-    is_bot
 }

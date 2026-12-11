@@ -25,7 +25,7 @@ pub fn handle(bot: &mut Counting, ctx: &Context, message: &Message) {
     if number.is_none()
         && !message.content.trim().is_empty()
         && message.interaction.is_none()
-        && !super::message_created::is_bot(bot, ctx, &message.author_id)
+        && !message.author().is_bot()
     {
         remove(bot, message);
     }
