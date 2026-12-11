@@ -22,7 +22,6 @@ mod notices;
 mod store;
 mod text;
 
-
 use zaun_bot::framework::{App, Framework, Router};
 use zaun_bot::prelude::*;
 
