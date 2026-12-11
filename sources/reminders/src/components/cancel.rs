@@ -2,7 +2,6 @@
 //! list again in its place. Only a reminder of the member who picked it can be cancelled.
 
 use zaun_bot::custom_id::Args;
-use zaun_bot::framework::HandlerResult;
 use zaun_bot::prelude::*;
 
 use crate::commands::reminders;
@@ -13,18 +12,17 @@ pub const ID: &str = "cancel";
 
 pub fn run(
     bot: &mut Reminders,
-    ctx: &Context,
-    component: &ComponentData,
+    _: &Context,
+    component: &ComponentInteraction,
     _: Args<'_>,
-) -> HandlerResult {
-    for key in &component.values {
+) -> Result {
+    let member = &component.member().member_id;
+    for key in component.values() {
         // Only a reminder of the member who clicked can be cancelled.
-        if key.starts_with(store::PREFIX)
-            && store::load(key).is_some_and(|r| r.member == ctx.member.member_id)
-        {
+        if key.starts_with(store::PREFIX) && store::load(key).is_some_and(|r| &r.member == member) {
             bot.cancel(key);
         }
     }
-    let _ = ctx.update_message(reminders::list(&ctx.member.member_id));
+    let _ = component.update(reminders::list(member));
     Ok(())
 }

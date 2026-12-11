@@ -2,7 +2,6 @@
 //! menu is handled in `components/cancel.rs`). For everyone; the list is shown only to whoever
 //! asked.
 
-use zaun_bot::framework::HandlerResult;
 use zaun_bot::prelude::*;
 use zaun_bot::text::truncate;
 
@@ -13,23 +12,23 @@ pub const NAME: &str = "reminders";
 /// The most reminders the cancel menu offers (the host's limit for a select menu).
 const MENU_OPTIONS: usize = 25;
 
-pub fn definition() -> SlashCommand {
-    SlashCommand::new(NAME, "See your reminders and cancel one")
+pub fn definition() -> CreateCommand {
+    CreateCommand::new(NAME, "See your reminders and cancel one")
 }
 
-pub fn run(_: &mut Reminders, ctx: &Context, _: &CommandData) -> HandlerResult {
-    let _ = ctx.reply(list(&ctx.member.member_id));
+pub fn run(_: &mut Reminders, _: &Context, cmd: &CommandInteraction) -> Result {
+    let _ = cmd.reply(list(&cmd.member().member_id));
     Ok(())
 }
 
 /// The list of `member`'s reminders and the cancel menu, shown only to them. Also shown again
 /// after they cancel one.
-pub fn list(member: &str) -> Reply {
+pub fn list(member: &str) -> CreateReply {
     let list = store::mine(member);
     if list.is_empty() {
-        return Reply::new()
+        return CreateReply::new()
             .content("You have no reminders waiting. Set one with /remind.")
-            .ephemeral();
+            .ephemeral(true);
     }
     let t = now();
     let lines: Vec<String> = list
@@ -59,10 +58,10 @@ pub fn list(member: &str) -> Reply {
         .iter()
         .map(|(l, v)| (l.as_str(), v.as_str()))
         .collect();
-    Reply::new()
+    CreateReply::new()
         .content(format!("Your reminders:\n{}", lines.join("\n")))
-        .row(ActionRow::select(
-            Select::strings(cancel::ID, &refs).placeholder("Cancel a reminder…"),
+        .row(CreateActionRow::select(
+            CreateSelectMenu::strings(cancel::ID, &refs).placeholder("Cancel a reminder…"),
         ))
-        .ephemeral()
+        .ephemeral(true)
 }

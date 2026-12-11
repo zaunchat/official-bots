@@ -5,8 +5,8 @@
 //!
 //! How the code is laid out (every official bot follows it):
 //!
-//! - `lib.rs` (this file): the bot's state, the [`Bot`] impl (start and timers, handed to an
-//!   event handler) and the [`Framework`] impl, whose router hands each command and the cancel
+//! - `lib.rs` (this file): the bot's state, the [`EventHandler`] impl (start and timers, handed
+//!   to an event handler) and the [`Framework`] impl, whose router hands each command and the cancel
 //!   menu to its file.
 //! - `commands/`: one file per slash command, holding its definition and what it does;
 //!   `commands/mod.rs` builds the router.
@@ -26,7 +26,7 @@ use std::collections::HashMap;
 
 use zaun_bot::framework::{App, Framework, Router};
 use zaun_bot::prelude::*;
-use zaun_bot::timers;
+use zaun_bot::raw::timers;
 
 /// The bot's state. The host keeps one instance per community.
 #[derive(Default)]
@@ -77,13 +77,15 @@ impl Reminders {
     }
 }
 
-impl Bot for Reminders {
-    fn on_start(&mut self, _: &Config) {
+impl EventHandler for Reminders {
+    fn start(&mut self, _: &Context, _: &Config) -> Result {
         self.rearm_all();
+        Ok(())
     }
 
-    fn on_timer(&mut self, _id: u64, tag: String) {
-        events::timer::handle(self, &tag);
+    fn timer(&mut self, ctx: &Context, _id: u64, tag: String) -> Result {
+        events::timer::handle(self, ctx, &tag);
+        Ok(())
     }
 }
 

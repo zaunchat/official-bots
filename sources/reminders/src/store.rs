@@ -3,7 +3,6 @@
 
 use serde::{Deserialize, Serialize};
 use zaun_bot::kv::Store;
-use zaun_bot::storage;
 
 /// The prefix of every reminder's key.
 pub const PREFIX: &str = "r:";
@@ -28,19 +27,14 @@ pub fn key(interaction_id: &str) -> String {
     format!("{PREFIX}{interaction_id}")
 }
 
-/// Every reminder's key, read a page at a time (stopping well past [`TOTAL`]).
+/// Every reminder's full key (`r:<id>`); none when storage can't be read.
 pub fn all_keys() -> Vec<String> {
-    let mut keys = Vec::new();
-    let mut after: Option<String> = None;
-    while let Ok(page) = storage::list_keys(PREFIX, after.as_deref(), 500) {
-        let done = page.len() < 500;
-        after = page.last().cloned();
-        keys.extend(page);
-        if done || keys.len() >= TOTAL * 2 {
-            break;
-        }
-    }
-    keys
+    Store::new("r")
+        .keys()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|id| format!("{PREFIX}{id}"))
+        .collect()
 }
 
 /// The bot's storage, without a namespace: keys are the full `r:<id>`, as timer tags and the
@@ -99,5 +93,28 @@ mod tests {
         assert_eq!(store.get("r:i2").unwrap().unwrap(), old);
         let raw = Store::with_backend("r", memory);
         assert_eq!(raw.keys().unwrap(), ["i1", "i2"]);
+    }
+
+    /// Every reminder's key comes back whole (`r:<id>`), from the host's `r:` keys, as timer
+    /// tags and the cancel menu carry them; unreadable storage lists none.
+    #[test]
+    fn all_keys_are_full_keys() {
+        zaun_bot::testing::reset();
+        let page: Result<Vec<String>, zaun_bot::types::HostError> =
+            Ok(vec!["r:i1".to_owned(), "r:i2".to_owned()]);
+        zaun_bot::testing::answer("storage.list_keys", page);
+        assert_eq!(all_keys(), ["r:i1", "r:i2"]);
+        let calls = zaun_bot::testing::calls();
+        assert_eq!(calls[0].name, "storage.list_keys");
+        assert_eq!(calls[0].args[0], "\"r:\"");
+
+        let refused: Result<Vec<String>, zaun_bot::types::HostError> =
+            Err(zaun_bot::types::HostError {
+                code: "FORBIDDEN".to_owned(),
+                detail: None,
+                retry_after_ms: None,
+            });
+        zaun_bot::testing::answer("storage.list_keys", refused);
+        assert!(all_keys().is_empty());
     }
 }
