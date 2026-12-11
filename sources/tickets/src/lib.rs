@@ -14,8 +14,8 @@
 //!
 //! How the code is laid out (every official bot follows it):
 //!
-//! - `lib.rs` (this file): the bot's state, the [`Bot`] impl for its start and events, and the
-//!   [`Framework`] impl whose router (in `commands/`) hands each interaction to its handler.
+//! - `lib.rs` (this file): the bot's state, the [`EventHandler`] impl for its start and
+//!   events, and the [`Framework`] impl whose router (in `commands/`) hands each interaction to its handler.
 //! - `commands/`: the router, and one file per slash command; `components/`: the buttons and
 //!   the form.
 //! - `events/`: the timer that deletes a channel, and a ticket channel deleted by hand.
@@ -78,23 +78,27 @@ impl Tickets {
     }
 }
 
-impl Bot for Tickets {
-    fn on_start(&mut self, _: &Config) {
+impl EventHandler for Tickets {
+    fn start(&mut self, _: &Context, _: &Config) -> Result {
         self.settings = store::load(store::CONFIG).unwrap_or_default();
         self.tickets = store::load_tickets();
+        Ok(())
     }
 
-    fn on_ready(&mut self, _: EventContext, me: Ready) {
+    fn ready(&mut self, ctx: &Context, me: Ready) -> Result {
         self.me = Some(me.member_id);
-        migrate::run(self);
+        migrate::run(self, ctx);
+        Ok(())
     }
 
-    fn on_timer(&mut self, _id: u64, tag: String) {
+    fn timer(&mut self, _: &Context, _id: u64, tag: String) -> Result {
         events::timer::handle(self, &tag);
+        Ok(())
     }
 
-    fn on_channel_delete(&mut self, _: EventContext, channel_id: String) {
+    fn channel_delete(&mut self, _: &Context, channel_id: Id) -> Result {
         events::channel_deleted::handle(self, &channel_id);
+        Ok(())
     }
 }
 

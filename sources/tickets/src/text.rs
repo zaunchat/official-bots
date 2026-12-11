@@ -15,50 +15,50 @@ use crate::model::{Naming, Settings, Status, Ticket, TicketType, tag};
 
 /// The panel members open tickets from: one button per type (one `label` button when
 /// there is a single type).
-pub fn panel(title: &str, text: &str, label: Option<&str>, types: &[TicketType]) -> Reply {
-    let buttons: Vec<Button> = types
+pub fn panel(title: &str, text: &str, label: Option<&str>, types: &[TicketType]) -> CreateMessage {
+    let buttons: Vec<CreateButton> = types
         .iter()
         .map(|t| {
             let name = match (label, types.len()) {
                 (Some(l), 1) => l.to_owned(),
                 _ => t.name.clone(),
             };
-            Button::primary(ids::open(&t.key), cut(&name, 80)).emoji("🎫")
+            CreateButton::primary(ids::open(&t.key), cut(&name, 80)).emoji("🎫")
         })
         .collect();
-    Reply::new()
+    CreateMessage::new()
         .embed(
-            EmbedBuilder::new()
+            CreateEmbed::new()
                 .title(cut(title, 200))
                 .description(cut(text, 2000))
                 .color(VIOLET),
         )
-        .row(ActionRow::buttons(buttons))
+        .row(CreateActionRow::buttons(buttons))
 }
 
 /// The ticket's first message in its channel: who opened it and why, pinging the opener
 /// and the staff, with Close and Claim.
-pub fn welcome(t: &Ticket, kind: &str, staff: &[String]) -> Reply {
+pub fn welcome(t: &Ticket, kind: &str, staff: &[String]) -> CreateMessage {
     let mut pings = vec![mention::member(&t.opener)];
     pings.extend(staff.iter().map(|r| mention::role(r)));
-    let mut reply = Reply::new()
+    let mut reply = CreateMessage::new()
         .content(pings.join(" "))
         .mention_member(t.opener.clone());
     for r in staff {
         reply = reply.mention_role(r.clone());
     }
-    reply.embed(card(t, kind)).row(ActionRow::buttons([
-        Button::danger(ids::close(t.number), "Close")
+    reply.embed(card(t, kind)).row(CreateActionRow::buttons([
+        CreateButton::danger(ids::close(t.number), "Close")
             .emoji("🔒")
             .disabled(t.status != Status::Open),
-        Button::secondary(ids::claim(t.number), "Claim")
+        CreateButton::secondary(ids::claim(t.number), "Claim")
             .emoji("🙋")
             .disabled(t.claimed_by.is_some() || t.status != Status::Open),
     ]))
 }
 
 /// The ticket's card: its reason, who is in it, who claimed it.
-fn card(t: &Ticket, kind: &str) -> EmbedBuilder {
+fn card(t: &Ticket, kind: &str) -> CreateEmbed {
     let mut lines = vec![
         format!("**Opened by:** {}", mention::member(&t.opener)),
         format!("**Reason:** {}", cut(&t.reason, 1000)),
@@ -71,7 +71,7 @@ fn card(t: &Ticket, kind: &str) -> EmbedBuilder {
         Some(s) => format!("**Claimed by:** {}", mention::member(s)),
         None => "**Claimed by:** nobody yet".to_owned(),
     });
-    EmbedBuilder::new()
+    CreateEmbed::new()
         .title(format!("Ticket {} · {kind}", tag(t.number)))
         .color(if t.status == Status::Open {
             VIOLET
@@ -84,17 +84,17 @@ fn card(t: &Ticket, kind: &str) -> EmbedBuilder {
 }
 
 /// Asks whoever pressed Close to confirm.
-pub fn confirm_close(number: u32) -> Reply {
-    Reply::new()
+pub fn confirm_close(number: u32) -> CreateMessage {
+    CreateMessage::new()
         .content(format!("Close ticket {}?", tag(number)))
-        .row(ActionRow::buttons([Button::danger(
+        .row(CreateActionRow::buttons([CreateButton::danger(
             ids::close_yes(number),
             "Close it",
         )]))
 }
 
 /// Posted in the channel when it closes: who closed it, and the staff's buttons.
-pub fn closed(t: &Ticket) -> Reply {
+pub fn closed(t: &Ticket) -> CreateMessage {
     let by = t
         .closed_by
         .as_deref()
@@ -104,9 +104,9 @@ pub fn closed(t: &Ticket) -> Reply {
         .as_deref()
         .map(|r| format!("\n**Reason:** {}", cut(r, 500)))
         .unwrap_or_default();
-    Reply::new()
+    CreateMessage::new()
         .embed(
-            EmbedBuilder::new()
+            CreateEmbed::new()
                 .title(format!("Ticket {} closed", tag(t.number)))
                 .color(GRAY)
                 .description(format!(
@@ -114,21 +114,21 @@ pub fn closed(t: &Ticket) -> Reply {
                      save its transcript, or delete the channel."
                 )),
         )
-        .row(ActionRow::buttons([
-            Button::secondary(ids::reopen(t.number), "Reopen").emoji("🔓"),
-            Button::secondary(ids::transcript(t.number), "Transcript").emoji("📄"),
-            Button::danger(ids::delete(t.number), "Delete").emoji("⛔"),
+        .row(CreateActionRow::buttons([
+            CreateButton::secondary(ids::reopen(t.number), "Reopen").emoji("🔓"),
+            CreateButton::secondary(ids::transcript(t.number), "Transcript").emoji("📄"),
+            CreateButton::danger(ids::delete(t.number), "Delete").emoji("⛔"),
         ]))
 }
 
 /// A short notice in the ticket's channel.
-pub fn notice(color: u32, text: impl Into<String>) -> Reply {
-    Reply::new().embed(EmbedBuilder::new().color(color).description(text.into()))
+pub fn notice(color: u32, text: impl Into<String>) -> CreateMessage {
+    CreateMessage::new().embed(CreateEmbed::new().color(color).description(text.into()))
 }
 
 /// An entry in the log channel.
-pub fn log_entry(title: &str, color: u32, lines: &[String]) -> EmbedBuilder {
-    EmbedBuilder::new()
+pub fn log_entry(title: &str, color: u32, lines: &[String]) -> CreateEmbed {
+    CreateEmbed::new()
         .title(title)
         .color(color)
         .description(lines.join("\n"))

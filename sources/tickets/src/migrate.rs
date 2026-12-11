@@ -3,8 +3,8 @@
 //! told by direct message, its staff card says so, and its transcript goes to the log
 //! channel. 1.0's keys are deleted afterwards, so this runs once.
 
-use zaun_bot::messages;
 use zaun_bot::prelude::*;
+use zaun_bot::raw::messages;
 use zaun_bot::text::color::GRAY;
 use zaun_bot::time::now_ms;
 
@@ -12,7 +12,7 @@ use crate::legacy::{self, OldSettings, OldTicket};
 use crate::{Tickets, store, text};
 
 /// Moves 1.0's data over, when there is any.
-pub fn run(bot: &mut Tickets) {
+pub fn run(bot: &mut Tickets, ctx: &Context) {
     let Some(old) = store::load::<OldSettings>(store::OLD_SETTINGS) else {
         return;
     };
@@ -25,7 +25,7 @@ pub fn run(bot: &mut Tickets) {
     let numbers: Vec<u32> = store::load(store::OLD_OPEN).unwrap_or_default();
     for n in &numbers {
         if let Some(t) = store::load::<OldTicket>(&store::old_ticket_key(*n)) {
-            close_old(bot, &old, &t);
+            close_old(bot, ctx, &old, &t);
         }
         store::delete(&store::old_ticket_key(*n));
     }
@@ -38,7 +38,7 @@ pub fn run(bot: &mut Tickets) {
 }
 
 /// Closes one 1.0 ticket: members told, card marked, transcript logged.
-fn close_old(bot: &Tickets, old: &OldSettings, t: &OldTicket) {
+fn close_old(bot: &Tickets, ctx: &Context, old: &OldSettings, t: &OldTicket) {
     let tag = crate::model::tag(t.number);
     let words = format!(
         "Ticket {tag} is closed: Tickets now gives each ticket its own private channel, and \
@@ -46,13 +46,13 @@ fn close_old(bot: &Tickets, old: &OldSettings, t: &OldTicket) {
          ticket from the panel in the community."
     );
     for m in t.members() {
-        if let Err(e) = messages::dm(&m, &Reply::new().content(words.clone()).build()) {
+        if let Err(e) = ctx.dm(&m, words.clone()) {
             log_info!("1.0 ticket {} not announced to {m}: {}", t.number, e.code);
         }
     }
     if let (Some(staff), Some(card)) = (&old.staff_channel, &t.card) {
-        let body = Reply::new().embed(
-            EmbedBuilder::new()
+        let body = CreateMessage::new().embed(
+            CreateEmbed::new()
                 .title(format!("Ticket {tag} (closed)"))
                 .color(GRAY)
                 .description(format!(
@@ -68,7 +68,7 @@ fn close_old(bot: &Tickets, old: &OldSettings, t: &OldTicket) {
         return;
     };
     let file = t.transcript_text(now_ms());
-    let mut reply = Reply::new().silent().embed(text::log_entry(
+    let mut reply = CreateMessage::new().silent().embed(text::log_entry(
         &format!("Ticket {tag} closed"),
         GRAY,
         &[
@@ -89,5 +89,5 @@ fn close_old(bot: &Tickets, old: &OldSettings, t: &OldTicket) {
             e.code
         ),
     }
-    let _ = messages::send(log, &reply.build(), None);
+    let _ = ctx.channel(log.as_str()).send(reply);
 }

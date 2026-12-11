@@ -1,19 +1,22 @@
 //! What happens to a ticket, with the host: it is opened (its own channel), claimed, closed,
 //! reopened, its members change, it is renamed, its transcript is filed, and its channel is
 //! deleted. The commands and the buttons both come here, so a ticket closed with
-//! `/ticket close` and one closed with its button go the same way.
+//! `/ticket close` and one closed with its button go the same way. So each takes the
+//! interaction's [`InteractionContext`] (`cmd.context()`, `click.context()`), which a command,
+//! a button and a form share, and answers through it.
 //!
 //! Who sees a ticket is the channel's permission overrides: in a category, the category's
 //! (`@everyone` kept out, the staff and the bot let in) plus one for each of its members;
 //! without one, the bot sets all of them on the channel.
 
 use zaun_bot::channel_admin::{ChannelEdit, NewChannel, OverrideTarget, channels};
-use zaun_bot::framework::{HandlerResult, ensure};
+use zaun_bot::framework::ensure;
 use zaun_bot::prelude::*;
+use zaun_bot::raw::{dms, messages, timers};
 use zaun_bot::text::color::{GRAY, GREEN, ORANGE, RED, VIOLET};
 use zaun_bot::text::truncate as cut;
 use zaun_bot::time::now_ms as now;
-use zaun_bot::{community, community_settings, messages, timers};
+use zaun_bot::{ChannelHandle, InteractionContext};
 
 use crate::model::{self, Status, Ticket, tag};
 use crate::{Tickets, store, text, transcript};
@@ -25,11 +28,11 @@ pub const DELETE_TAG: &str = "delete:";
 /// `ADMINISTRATOR` or `MANAGE_CHANNELS`: members whose roles give either are staff everywhere.
 const MANAGER: Permissions = Permissions::ADMINISTRATOR.union(Permissions::MANAGE_CHANNELS);
 
-/// Answers the member, after a [`Context::defer`] when there was one.
-pub fn answer(ctx: &Context, deferred: bool, text: impl Into<String>) {
+/// Answers the member, after a [`InteractionContext::defer`] when there was one.
+pub fn answer(ctx: &InteractionContext, deferred: bool, text: impl Into<String>) {
     let text = text.into();
     let _ = if deferred {
-        ctx.edit_original(Reply::new().content(text))
+        ctx.edit_original(CreateReply::new().content(text))
     } else {
         ctx.reply_ephemeral(text).map(drop)
     };
@@ -42,7 +45,9 @@ pub fn is_staff(bot: &Tickets, member: &Member, kind: &str) -> bool {
     if bot.settings.is_staff(kind, &member.member_id, roles, false) {
         return true;
     }
-    community::list_roles().is_ok_and(|all| {
+    // Only the roles the member holds count (not `@everyone`'s bits), so this stays the bot's
+    // own check rather than `Permissions::from_roles`, which would add them.
+    Community::new().roles().fetch_all().is_ok_and(|all| {
         all.iter().any(|r| {
             roles.contains(&r.role_id) && Permissions::from_bits(r.permissions).intersects(MANAGER)
         })
@@ -55,13 +60,13 @@ fn get(bot: &Tickets, n: u32) -> Result<Ticket, &'static str> {
 }
 
 /// The ticket whose channel the interaction came from.
-pub fn here(bot: &Tickets, ctx: &Context) -> Option<u32> {
+pub fn here(bot: &Tickets, ctx: &InteractionContext) -> Option<u32> {
     bot.by_channel(&ctx.channel_id)
 }
 
 /// Opens a ticket of type `kind` for the member who asked: its channel, its overrides, the
 /// welcome message, the log. The interaction was deferred (ephemeral).
-pub fn open(bot: &mut Tickets, ctx: &Context, kind: &str, reason: String) {
+pub fn open(bot: &mut Tickets, ctx: &InteractionContext, kind: &str, reason: String) {
     let Some(me) = bot.me.clone() else {
         answer(ctx, true, "I'm still starting. Try again in a moment.");
         return;
@@ -158,20 +163,19 @@ pub fn open(bot: &mut Tickets, ctx: &Context, kind: &str, reason: String) {
         || channels::set_overrides(&channel, &[model::member_override(&opener, true)], &[])
             .map_err(|e| log_info!("ticket {number}: opener not let in: {}", e.code))
             .is_ok();
-    match messages::send(
-        &channel,
-        &text::welcome(&t, &t_kind.name, &staff).build(),
-        None,
-    ) {
+    match ChannelHandle::new(channel.as_str()).send(text::welcome(&t, &t_kind.name, &staff)) {
         Ok(id) => t.welcome = Some(id),
         Err(e) => log_info!("ticket {number}: welcome not posted: {}", e.code),
     }
     if !let_in {
-        let _ = messages::send(&channel, &text::notice(ORANGE, format!(
-            "I couldn't give {} access to this channel: Zaun lets me change only members below \
+        let _ = ChannelHandle::new(channel.as_str()).send(text::notice(
+            ORANGE,
+            format!(
+                "I couldn't give {} access to this channel: Zaun lets me change only members below \
              my role. Staff: move the Tickets role above their roles, then `/ticket add` them.",
-            mention::member(&opener)
-        )).build(), None);
+                mention::member(&opener)
+            ),
+        ));
     }
     bot.tickets.insert(number, t.clone());
     store::save_ticket(&t, &bot.tickets);
@@ -209,7 +213,7 @@ fn refresh_welcome(bot: &Tickets, t: &Ticket) {
 }
 
 /// A staff member takes ticket `n` on.
-pub fn claim(bot: &mut Tickets, ctx: &Context, n: u32) -> HandlerResult {
+pub fn claim(bot: &mut Tickets, ctx: &InteractionContext, n: u32) -> Result {
     let mut t = get(bot, n)?;
     ensure(
         is_staff(bot, &ctx.member, &t.kind),
@@ -244,7 +248,7 @@ fn may_close(bot: &Tickets, member: &Member, t: &Ticket) -> bool {
 }
 
 /// Asks the member who pressed Close to confirm.
-pub fn ask_close(bot: &Tickets, ctx: &Context, n: u32) -> HandlerResult {
+pub fn ask_close(bot: &Tickets, ctx: &InteractionContext, n: u32) -> Result {
     let t = get(bot, n)?;
     ensure(t.status == Status::Open, "This ticket is already closed.")?;
     ensure(
@@ -257,7 +261,12 @@ pub fn ask_close(bot: &Tickets, ctx: &Context, n: u32) -> HandlerResult {
 
 /// Closes ticket `n`: its members keep reading but no longer write, the channel is renamed
 /// `closed-0042`, and the staff get Reopen, Transcript and Delete.
-pub fn close(bot: &mut Tickets, ctx: &Context, n: u32, reason: Option<String>) -> HandlerResult {
+pub fn close(
+    bot: &mut Tickets,
+    ctx: &InteractionContext,
+    n: u32,
+    reason: Option<String>,
+) -> Result {
     let mut t = get(bot, n)?;
     ensure(
         may_close(bot, &ctx.member, &t),
@@ -272,7 +281,7 @@ pub fn close(bot: &mut Tickets, ctx: &Context, n: u32, reason: Option<String>) -
     {
         log_info!("ticket {n}: not renamed: {}", e.code);
     }
-    let _ = messages::send(&t.channel, &text::closed(&t).build(), None);
+    let _ = ChannelHandle::new(t.channel.as_str()).send(text::closed(&t));
     refresh_welcome(bot, &t);
     let mut lines = vec![
         format!("**Opened by:** {}", mention::member(&t.opener)),
@@ -295,7 +304,7 @@ pub fn close(bot: &mut Tickets, ctx: &Context, n: u32, reason: Option<String>) -
 
 /// The owner bypasses channel overrides and cannot be an override target of a bot.
 fn is_owner(member: &str) -> bool {
-    community_settings::get().is_ok_and(|c| c.owner_id == member)
+    Community::new().info().is_ok_and(|c| c.owner_id == member)
 }
 
 /// Sets each member's override for the ticket's state. Failures are logged.
@@ -315,7 +324,7 @@ fn set_member_overrides(t: &Ticket) {
 }
 
 /// Opens closed ticket `n` again (staff).
-pub fn reopen(bot: &mut Tickets, ctx: &Context, n: u32) -> HandlerResult {
+pub fn reopen(bot: &mut Tickets, ctx: &InteractionContext, n: u32) -> Result {
     let mut t = get(bot, n)?;
     ensure(
         is_staff(bot, &ctx.member, &t.kind),
@@ -351,7 +360,7 @@ pub fn reopen(bot: &mut Tickets, ctx: &Context, n: u32) -> HandlerResult {
 }
 
 /// Files ticket `n`'s transcript in the log channel now (staff), or here without one.
-pub fn file_transcript(bot: &Tickets, ctx: &Context, n: u32) -> HandlerResult {
+pub fn file_transcript(bot: &Tickets, ctx: &InteractionContext, n: u32) -> Result {
     let t = get(bot, n)?;
     ensure(
         is_staff(bot, &ctx.member, &t.kind),
@@ -365,7 +374,7 @@ pub fn file_transcript(bot: &Tickets, ctx: &Context, n: u32) -> HandlerResult {
         .clone()
         .unwrap_or_else(|| t.channel.clone());
     let saved = upload(&target, &t, file).and_then(|id| {
-        let body = Reply::new()
+        let body = CreateMessage::new()
             .silent()
             .embed(text::log_entry(
                 &format!("Transcript of ticket {}", tag(n)),
@@ -376,7 +385,9 @@ pub fn file_transcript(bot: &Tickets, ctx: &Context, n: u32) -> HandlerResult {
                 )],
             ))
             .attachment(id);
-        messages::send(&target, &body.build(), None).map_err(|e| e.code)
+        ChannelHandle::new(target.as_str())
+            .send(body)
+            .map_err(|e| e.code)
     });
     match saved {
         Ok(_) => answer(
@@ -409,7 +420,8 @@ pub fn build_transcript(bot: &Tickets, t: &Ticket) -> String {
     let mut all: Vec<Message> = Vec::new();
     let mut before = None;
     let mut skipped = 0;
-    while let Ok(page) = messages::history(&t.channel, before, 100) {
+    let history = ChannelHandle::new(t.channel.as_str()).messages();
+    while let Ok(page) = history.history(before, 100) {
         let Some(oldest) = page.iter().map(|m| m.sequence).min() else {
             break;
         };
@@ -433,7 +445,7 @@ pub fn build_transcript(bot: &Tickets, t: &Ticket) -> String {
         if let Some(n) = names.borrow().get(id) {
             return n.clone();
         }
-        let n = community::get_member(id).map_or_else(
+        let n = Community::new().members().fetch(id).map_or_else(
             |_| (id.to_owned(), false),
             |m| (m.display_name.clone(), m.bot_id.is_some()),
         );
@@ -469,7 +481,7 @@ pub fn build_transcript(bot: &Tickets, t: &Ticket) -> String {
 }
 
 /// Starts deleting closed ticket `n` (staff): a notice now, the channel in a few seconds.
-pub fn delete(bot: &mut Tickets, ctx: &Context, n: u32) -> HandlerResult {
+pub fn delete(bot: &mut Tickets, ctx: &InteractionContext, n: u32) -> Result {
     let mut t = get(bot, n)?;
     ensure(
         is_staff(bot, &ctx.member, &t.kind),
@@ -518,23 +530,18 @@ pub fn finish_delete(bot: &mut Tickets, n: u32) {
     if bot.settings.dm_transcript {
         send_to_opener(&t, file);
     }
-    match channels::delete(&t.channel) {
+    match ChannelHandle::new(t.channel.as_str()).delete() {
         Ok(()) => {}
         Err(e) if e.code == "NOT_FOUND" => {}
         Err(e) => {
             log_info!("ticket {n}: channel not deleted: {}", e.code);
-            let _ = messages::send(
-                &t.channel,
-                &text::notice(
-                    RED,
-                    format!(
-                        "I couldn't delete this channel ({}): I need Manage Channels here.",
-                        e.code
-                    ),
-                )
-                .build(),
-                None,
-            );
+            let _ = ChannelHandle::new(t.channel.as_str()).send(text::notice(
+                RED,
+                format!(
+                    "I couldn't delete this channel ({}): I need Manage Channels here.",
+                    e.code
+                ),
+            ));
         }
     }
     bot.tickets.remove(&n);
@@ -543,18 +550,18 @@ pub fn finish_delete(bot: &mut Tickets, n: u32) {
 
 /// The transcript, by direct message to the opener. Failures are logged.
 fn send_to_opener(t: &Ticket, file: String) {
-    let Ok(dm) = zaun_bot::dms::open(&t.opener) else {
+    let Ok(dm) = dms::open(&t.opener) else {
         log_info!("ticket {}: no direct message with the opener", t.number);
         return;
     };
     let body = upload(&dm.channel_id, t, file).map(|id| {
-        Reply::new()
+        CreateMessage::new()
             .content(format!("The transcript of your ticket {}.", tag(t.number)))
             .attachment(id)
     });
     match body {
         Ok(b) => {
-            let _ = messages::send(&dm.channel_id, &b.build(), None);
+            let _ = ChannelHandle::new(dm.channel_id).send(b);
         }
         Err(code) => log_info!(
             "ticket {}: transcript not sent to the opener: {code}",
@@ -566,11 +573,11 @@ fn send_to_opener(t: &Ticket, file: String) {
 /// Adds `member` to ticket `n` (`add`), or takes them out (staff).
 pub fn add_or_remove(
     bot: &mut Tickets,
-    ctx: &Context,
+    ctx: &InteractionContext,
     n: u32,
     member: &Member,
     add: bool,
-) -> HandlerResult {
+) -> Result {
     let mut t = get(bot, n)?;
     ensure(
         is_staff(bot, &ctx.member, &t.kind),
@@ -638,7 +645,7 @@ fn refusal(e: &HostError, name: &str) -> String {
 }
 
 /// Renames ticket `n`'s channel (staff).
-pub fn rename(bot: &mut Tickets, ctx: &Context, n: u32, name: &str) -> HandlerResult {
+pub fn rename(bot: &mut Tickets, ctx: &InteractionContext, n: u32, name: &str) -> Result {
     let t = get(bot, n)?;
     ensure(
         is_staff(bot, &ctx.member, &t.kind),
@@ -666,7 +673,7 @@ fn post_log(
     let Some(channel) = bot.settings.log_channel.clone() else {
         return;
     };
-    let mut reply = Reply::new()
+    let mut reply = CreateMessage::new()
         .silent()
         .embed(text::log_entry(title, color, lines).timestamp(now()));
     if let Some((to, t, f)) = file {
@@ -675,7 +682,112 @@ fn post_log(
             Err(code) => log_info!("transcript of ticket {} not uploaded: {code}", t.number),
         }
     }
-    if let Err(e) = messages::send(&channel, &reply.build(), None) {
+    if let Err(e) = ChannelHandle::new(channel).send(reply) {
         log_info!("ticket log not written: {}", e.code);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+    use zaun_bot::testing;
+    use zaun_bot::types::Channel;
+
+    use super::*;
+
+    const CATEGORY: &str = "CAT";
+
+    fn member() -> Member {
+        Member {
+            member_id: "M".to_owned(),
+            display_name: "Sam".to_owned(),
+            role_ids: vec![],
+            joined_at: 0,
+            bot_id: None,
+            voice_channel: None,
+            status_text: None,
+            status_emoji: None,
+        }
+    }
+
+    fn ctx() -> InteractionContext {
+        InteractionContext {
+            id: "I".to_owned(),
+            bot_id: "BOT".to_owned(),
+            channel_id: "PANEL".to_owned(),
+            member: member(),
+            app_permissions: 0,
+            locale: None,
+            message: None,
+            created_at: 0,
+        }
+    }
+
+    fn channel(id: &str) -> Channel {
+        Channel {
+            channel_id: id.to_owned(),
+            name: "ticket-0001".to_owned(),
+            kind: "text".to_owned(),
+            topic: None,
+            parent_id: Some(CATEGORY.to_owned()),
+            position: 0,
+            participants: vec![],
+            retention: None,
+        }
+    }
+
+    fn bot() -> Tickets {
+        let mut bot = Tickets {
+            me: Some("ME".to_owned()),
+            ..Tickets::default()
+        };
+        bot.settings
+            .set_type("Support", Some(CATEGORY.to_owned()), None)
+            .unwrap();
+        bot
+    }
+
+    /// Opening a ticket makes one channel in the type's category, lets the opener in with
+    /// their own override, posts the welcome there and answers the deferred interaction.
+    /// A second open of the same type by the same member (limit 1) makes no channel.
+    #[test]
+    fn one_private_channel_per_ticket() {
+        testing::reset();
+        testing::answer("channels.create", Ok::<_, HostError>(channel("T1")));
+        let mut bot = bot();
+        open(&mut bot, &ctx(), "support", "My order is late".to_owned());
+        let calls = testing::calls();
+        let names: Vec<&str> = calls.iter().map(|c| c.name).collect();
+        assert_eq!(names.iter().filter(|n| **n == "channels.create").count(), 1);
+        let create = calls.iter().find(|c| c.name == "channels.create").unwrap();
+        assert!(create.args[0].contains("\"CAT\""), "{}", create.args[0]);
+        let let_in = calls
+            .iter()
+            .find(|c| c.name == "channels.set_overrides")
+            .unwrap();
+        assert_eq!(let_in.args[0], "\"T1\"");
+        assert!(let_in.args[1].contains("Member(\"M\")"));
+        let welcome = calls.iter().find(|c| c.name == "messages.send").unwrap();
+        assert_eq!(welcome.args[0], "\"T1\"");
+        let answer = calls
+            .iter()
+            .find(|c| c.name == "interactions.edit_original")
+            .unwrap();
+        assert!(answer.args[1].contains("Your ticket is open"));
+        assert_eq!(bot.tickets.len(), 1);
+        assert_eq!(
+            bot.by_channel("T1"),
+            Some(bot.tickets.keys().copied().next().unwrap())
+        );
+
+        open(&mut bot, &ctx(), "support", "Again".to_owned());
+        let again = testing::calls();
+        assert!(again.iter().all(|c| c.name != "channels.create"));
+        let refused = again
+            .iter()
+            .find(|c| c.name == "interactions.edit_original")
+            .unwrap();
+        assert!(refused.args[1].contains("You already have an open Support ticket"));
+        assert_eq!(bot.tickets.len(), 1);
     }
 }

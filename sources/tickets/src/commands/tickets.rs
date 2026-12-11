@@ -6,10 +6,9 @@
 //! answers are shown only to whoever asked.
 
 use zaun_bot::channel_admin::{NewChannel, PermissionOverride, channels};
-use zaun_bot::framework::HandlerResult;
-use zaun_bot::messages;
 use zaun_bot::prelude::*;
 use zaun_bot::text::truncate;
+use zaun_bot::{ChannelHandle, InteractionContext};
 
 use crate::model::{self, Naming, Settings, Status};
 use crate::text;
@@ -17,22 +16,22 @@ use crate::{Tickets, store};
 
 pub const NAME: &str = "tickets";
 
-fn channel_opt(name: &str, what: &str) -> CommandOptionBuilder {
-    CommandOptionBuilder::channel(name, what)
+fn channel_opt(name: &str, what: &str) -> CreateCommandOption {
+    CreateCommandOption::channel(name, what)
 }
 
-fn role_opt(name: &str, what: &str) -> CommandOptionBuilder {
-    CommandOptionBuilder::role(name, what)
+fn role_opt(name: &str, what: &str) -> CreateCommandOption {
+    CreateCommandOption::role(name, what)
 }
 
-pub fn definition() -> SlashCommand {
-    SlashCommand::new(NAME, "Set up tickets")
+pub fn definition() -> CreateCommand {
+    CreateCommand::new(NAME, "Set up tickets")
         // Who sets tickets up.
         .default_member_permissions(Permissions::MANAGE_COMMUNITY.bits())
         .sub_command(
-            SubCommand::new("setup", "Make or pick the category ticket channels go in")
+            CreateSubCommand::new("setup", "Make or pick the category ticket channels go in")
                 .option(
-                    CommandOptionBuilder::string("type", "The kind of ticket (default: Support)")
+                    CreateCommandOption::string("type", "The kind of ticket (default: Support)")
                         .length(1, 40),
                 )
                 .option(channel_opt(
@@ -46,9 +45,9 @@ pub fn definition() -> SlashCommand {
                 )),
         )
         .sub_command(
-            SubCommand::new("type", "Add or change a kind of ticket (a panel button)")
+            CreateSubCommand::new("type", "Add or change a kind of ticket (a panel button)")
                 .option(
-                    CommandOptionBuilder::string("name", "Support, Report, Appeal...")
+                    CreateCommandOption::string("name", "Support, Report, Appeal...")
                         .required()
                         .length(1, 40),
                 )
@@ -56,76 +55,82 @@ pub fn definition() -> SlashCommand {
                 .option(role_opt("staff-role", "Who works on them")),
         )
         .sub_command(
-            SubCommand::new("type-remove", "Remove a kind of ticket").option(
-                CommandOptionBuilder::string("name", "The kind")
+            CreateSubCommand::new("type-remove", "Remove a kind of ticket").option(
+                CreateCommandOption::string("name", "The kind")
                     .required()
                     .autocomplete(),
             ),
         )
         .sub_command(
-            SubCommand::new("staff-role", "Staff for every kind of ticket (empty: none)")
+            CreateSubCommand::new("staff-role", "Staff for every kind of ticket (empty: none)")
                 .option(role_opt("role", "The role")),
         )
         .sub_command(
-            SubCommand::new(
+            CreateSubCommand::new(
                 "log-channel",
                 "Where opens, closes and transcripts go (empty: none)",
             )
             .option(channel_opt("channel", "The log channel")),
         )
         .sub_command(
-            SubCommand::new("naming", "How ticket channels are named").option(
-                CommandOptionBuilder::string("scheme", "ticket-0042 or ticket-<name>")
+            CreateSubCommand::new("naming", "How ticket channels are named").option(
+                CreateCommandOption::string("scheme", "ticket-0042 or ticket-<name>")
                     .required()
                     .choice("ticket-0042", "number")
                     .choice("ticket-<name>", "name"),
             ),
         )
         .sub_command(
-            SubCommand::new("limit", "Open tickets of one kind per member").option(
-                CommandOptionBuilder::integer("tickets", "1 to 5")
+            CreateSubCommand::new("limit", "Open tickets of one kind per member").option(
+                CreateCommandOption::integer("tickets", "1 to 5")
                     .required()
                     .range(1.0, 5.0),
             ),
         )
         .sub_command(
-            SubCommand::new("dm-transcript", "Also send the opener the transcript")
-                .option(CommandOptionBuilder::boolean("send", "Yes or no").required()),
+            CreateSubCommand::new("dm-transcript", "Also send the opener the transcript")
+                .option(CreateCommandOption::boolean("send", "Yes or no").required()),
         )
         .sub_command(
-            SubCommand::new("panel", "Post the buttons members open tickets with")
+            CreateSubCommand::new("panel", "Post the buttons members open tickets with")
                 .option(channel_opt("channel", "Where (empty: here)"))
-                .option(CommandOptionBuilder::string("title", "The panel's title").length(1, 200))
+                .option(CreateCommandOption::string("title", "The panel's title").length(1, 200))
                 .option(
-                    CommandOptionBuilder::string("description", "The panel's text").length(1, 2000),
+                    CreateCommandOption::string("description", "The panel's text").length(1, 2000),
                 )
                 .option(
-                    CommandOptionBuilder::string("button-label", "With one kind: its button")
+                    CreateCommandOption::string("button-label", "With one kind: its button")
                         .length(1, 80),
                 ),
         )
-        .sub_command(SubCommand::new("show", "Show the settings"))
+        .sub_command(CreateSubCommand::new("show", "Show the settings"))
 }
 
 /// A channel or role option's id.
-fn id_of(command: &CommandData, name: &str) -> Option<String> {
-    command.id(name).map(str::to_owned)
+fn id_of(command: &CommandInteraction, name: &str) -> Option<String> {
+    command.option(name).id().ok().map(str::to_owned)
+}
+
+/// A string option's text.
+fn text_of<'a>(command: &'a CommandInteraction, name: &'a str) -> Option<&'a str> {
+    command.option(name).string().ok()
 }
 
 /// The settings as they will be: only those who manage the community reach this command (the
 /// host checks), so whoever uses it is staff on every ticket from now on.
-fn next_settings(bot: &Tickets, ctx: &Context) -> Settings {
+fn next_settings(bot: &Tickets, ctx: &InteractionContext) -> Settings {
     let mut next = bot.settings.clone();
     next.remember_admin(&ctx.member.member_id);
     next
 }
 
 /// The sub-commands that change one setting.
-pub fn run(bot: &mut Tickets, ctx: &Context, command: &CommandData) -> HandlerResult {
+pub fn run(bot: &mut Tickets, _: &Context, command: &CommandInteraction) -> Result {
+    let ctx = command.context();
     let mut next = next_settings(bot, ctx);
-    let answer = match command.sub_command.as_deref().unwrap_or_default() {
+    let answer = match command.sub_command().unwrap_or_default() {
         "type" => {
-            let name = command.str("name").unwrap_or_default();
+            let name = text_of(command, "name").unwrap_or_default();
             match next.set_type(
                 name,
                 id_of(command, "category"),
@@ -141,10 +146,10 @@ pub fn run(bot: &mut Tickets, ctx: &Context, command: &CommandData) -> HandlerRe
             }
         }
         "type-remove" => {
-            let key = model::slug(command.str("name").unwrap_or_default(), 20);
+            let key = model::slug(text_of(command, "name").unwrap_or_default(), 20);
             let before = next.types.len();
             next.types
-                .retain(|t| t.key != key && t.name != command.str("name").unwrap_or_default());
+                .retain(|t| t.key != key && t.name != text_of(command, "name").unwrap_or_default());
             if next.types.len() == before {
                 "There is no such kind of ticket.".to_owned()
             } else {
@@ -171,7 +176,7 @@ pub fn run(bot: &mut Tickets, ctx: &Context, command: &CommandData) -> HandlerRe
             )
         }
         "naming" => {
-            next.naming = if command.str("scheme") == Some("name") {
+            next.naming = if text_of(command, "scheme") == Some("name") {
                 Naming::Name
             } else {
                 Naming::Number
@@ -182,7 +187,7 @@ pub fn run(bot: &mut Tickets, ctx: &Context, command: &CommandData) -> HandlerRe
             )
         }
         "limit" => {
-            let n = u8::try_from(command.int("tickets").unwrap_or(1))
+            let n = u8::try_from(command.option("tickets").integer().unwrap_or(1))
                 .unwrap_or(1)
                 .clamp(1, model::LIMIT_MAX);
             next.limit = n;
@@ -192,7 +197,7 @@ pub fn run(bot: &mut Tickets, ctx: &Context, command: &CommandData) -> HandlerRe
             )
         }
         "dm-transcript" => {
-            next.dm_transcript = command.bool("send").unwrap_or(false);
+            next.dm_transcript = command.option("send").boolean().unwrap_or(false);
             if next.dm_transcript {
                 "Openers get the transcript by direct message when their ticket is deleted.".into()
             } else {
@@ -206,22 +211,31 @@ pub fn run(bot: &mut Tickets, ctx: &Context, command: &CommandData) -> HandlerRe
 }
 
 /// `/tickets show`: the settings and how many tickets there are.
-pub fn show(bot: &mut Tickets, ctx: &Context, _: &CommandData) -> HandlerResult {
+pub fn show(bot: &mut Tickets, _: &Context, command: &CommandInteraction) -> Result {
     let open = bot
         .tickets
         .values()
         .filter(|t| t.status == Status::Open)
         .count();
-    let _ = ctx.reply_ephemeral(text::settings(
-        &bot.settings,
-        open,
-        bot.tickets.len() - open,
-    ));
+    let _ = command.reply(
+        CreateReply::from(text::settings(
+            &bot.settings,
+            open,
+            bot.tickets.len() - open,
+        ))
+        .ephemeral(true),
+    );
     Ok(())
 }
 
 /// Saves the settings and answers.
-fn finish(bot: &mut Tickets, ctx: &Context, next: Settings, answer: String, deferred: bool) {
+fn finish(
+    bot: &mut Tickets,
+    ctx: &InteractionContext,
+    next: Settings,
+    answer: String,
+    deferred: bool,
+) {
     let answer = match store::save(store::CONFIG, &next) {
         Ok(()) => {
             bot.settings = next;
@@ -238,20 +252,21 @@ fn finish(bot: &mut Tickets, ctx: &Context, next: Settings, answer: String, defe
 /// `/tickets setup`: the type (Support by default), its category (made when none is given:
 /// `@everyone` kept out, the bot and the staff role let in), its staff role, the log channel.
 /// Making a category takes a few seconds: the member sees "thinking" meanwhile.
-pub fn setup(bot: &mut Tickets, ctx: &Context, command: &CommandData) -> HandlerResult {
+pub fn setup(bot: &mut Tickets, _: &Context, command: &CommandInteraction) -> Result {
+    let ctx = command.context();
     let mut next = next_settings(bot, ctx);
-    let _ = ctx.defer(true);
+    let _ = command.defer_ephemeral();
     let said = set_up(bot, &mut next, command);
     finish(bot, ctx, next, said, true);
     Ok(())
 }
 
 /// What `/tickets setup` changes in `next`, and its answer.
-fn set_up(bot: &Tickets, next: &mut Settings, command: &CommandData) -> String {
+fn set_up(bot: &Tickets, next: &mut Settings, command: &CommandInteraction) -> String {
     let Some(me) = bot.me.clone() else {
         return "I'm still starting. Try again in a moment.".into();
     };
-    let name = command.str("type").unwrap_or("Support");
+    let name = text_of(command, "type").unwrap_or("Support");
     let role = id_of(command, "staff-role");
     let given = id_of(command, "category");
     if let Some(log) = id_of(command, "log-channel") {
@@ -352,32 +367,35 @@ fn check_category(cat: &str, me: &str, notes: &mut Vec<String>) {
 }
 
 /// `/tickets panel`: posts the buttons in a channel (here by default).
-pub fn panel(bot: &mut Tickets, ctx: &Context, command: &CommandData) -> HandlerResult {
+pub fn panel(bot: &mut Tickets, _: &Context, command: &CommandInteraction) -> Result {
     let settings = &bot.settings;
     if settings.types.is_empty() {
         return Err("Set tickets up first: `/tickets setup`.".into());
     }
-    let channel = id_of(command, "channel").unwrap_or_else(|| ctx.channel_id.clone());
-    let title = command.str("title").unwrap_or("Need help?");
-    let body = command.str("description").unwrap_or(
+    let channel = id_of(command, "channel").unwrap_or_else(|| command.channel_id().to_owned());
+    let title = text_of(command, "title").unwrap_or("Need help?");
+    let body = text_of(command, "description").unwrap_or(
         "Press a button to open a ticket: a private channel where you talk with the staff.",
     );
-    let panel = text::panel(title, body, command.str("button-label"), &settings.types);
-    let _ = match messages::send(&channel, &panel.build(), None) {
-        Ok(_) => ctx.reply_ephemeral(format!(
-            "The panel is posted in {}.",
-            mention::channel(&channel)
-        )),
-        Err(e) => ctx.reply_ephemeral(format!(
+    let panel = text::panel(
+        title,
+        body,
+        text_of(command, "button-label"),
+        &settings.types,
+    );
+    let answer = match ChannelHandle::new(channel.as_str()).send(panel) {
+        Ok(_) => format!("The panel is posted in {}.", mention::channel(&channel)),
+        Err(e) => format!(
             "I couldn't post there ({}): check that I can see it, send messages and embed links.",
             e.code
-        )),
+        ),
     };
+    let _ = command.reply(CreateReply::from(answer).ephemeral(true));
     Ok(())
 }
 
 /// Suggestions for `type-remove`'s `name`.
-pub fn autocomplete(bot: &mut Tickets, _: &Context, _: &CommandData) -> Vec<Choice> {
+pub fn autocomplete(bot: &mut Tickets, _: &Context, _: &AutocompleteInteraction) -> Vec<Choice> {
     bot.settings
         .types
         .iter()

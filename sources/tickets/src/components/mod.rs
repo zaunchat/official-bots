@@ -13,7 +13,6 @@
 pub mod open;
 
 use zaun_bot::custom_id::Args;
-use zaun_bot::framework::HandlerResult;
 use zaun_bot::prelude::*;
 
 use crate::{Tickets, tickets};
@@ -66,41 +65,44 @@ fn number(mut args: Args<'_>) -> Option<u32> {
 }
 
 /// Close: asks to confirm.
-pub fn ask_close(bot: &mut Tickets, ctx: &Context, _: &ComponentData, a: Args) -> HandlerResult {
-    number(a).map_or(Ok(()), |n| tickets::ask_close(bot, ctx, n))
+pub fn ask_close(bot: &mut Tickets, _: &Context, c: &ComponentInteraction, a: Args) -> Result {
+    number(a).map_or(Ok(()), |n| tickets::ask_close(bot, c.context(), n))
 }
 
 /// Close it: closes the ticket.
-pub fn close(bot: &mut Tickets, ctx: &Context, _: &ComponentData, a: Args) -> HandlerResult {
-    number(a).map_or(Ok(()), |n| tickets::close(bot, ctx, n, None))
+pub fn close(bot: &mut Tickets, _: &Context, c: &ComponentInteraction, a: Args) -> Result {
+    number(a).map_or(Ok(()), |n| tickets::close(bot, c.context(), n, None))
 }
 
 /// Claim.
-pub fn claim(bot: &mut Tickets, ctx: &Context, _: &ComponentData, a: Args) -> HandlerResult {
-    number(a).map_or(Ok(()), |n| tickets::claim(bot, ctx, n))
+pub fn claim(bot: &mut Tickets, _: &Context, c: &ComponentInteraction, a: Args) -> Result {
+    number(a).map_or(Ok(()), |n| tickets::claim(bot, c.context(), n))
 }
 
 /// Reopen.
-pub fn reopen(bot: &mut Tickets, ctx: &Context, _: &ComponentData, a: Args) -> HandlerResult {
-    number(a).map_or(Ok(()), |n| tickets::reopen(bot, ctx, n))
+pub fn reopen(bot: &mut Tickets, _: &Context, c: &ComponentInteraction, a: Args) -> Result {
+    number(a).map_or(Ok(()), |n| tickets::reopen(bot, c.context(), n))
 }
 
 /// Transcript.
-pub fn transcript(bot: &mut Tickets, ctx: &Context, _: &ComponentData, a: Args) -> HandlerResult {
-    number(a).map_or(Ok(()), |n| tickets::file_transcript(bot, ctx, n))
+pub fn transcript(bot: &mut Tickets, _: &Context, c: &ComponentInteraction, a: Args) -> Result {
+    number(a).map_or(Ok(()), |n| tickets::file_transcript(bot, c.context(), n))
 }
 
 /// Delete.
-pub fn delete(bot: &mut Tickets, ctx: &Context, _: &ComponentData, a: Args) -> HandlerResult {
-    number(a).map_or(Ok(()), |n| tickets::delete(bot, ctx, n))
+pub fn delete(bot: &mut Tickets, _: &Context, c: &ComponentInteraction, a: Args) -> Result {
+    number(a).map_or(Ok(()), |n| tickets::delete(bot, c.context(), n))
 }
 
 /// 1.0's Claim and Close: those tickets closed in the move to channels.
-pub fn old_ticket(_: &mut Tickets, ctx: &Context, _: &ComponentData, a: Args) -> HandlerResult {
+pub fn old_ticket(_: &mut Tickets, _: &Context, c: &ComponentInteraction, a: Args) -> Result {
     if number(a).is_some() {
-        let _ = ctx.reply_ephemeral(
-            "This ticket was closed when Tickets moved to private ticket channels. Open a new \
-             one from the panel if you still need help.",
+        let _ = c.reply(
+            CreateReply::from(
+                "This ticket was closed when Tickets moved to private ticket channels. Open a \
+                 new one from the panel if you still need help.",
+            )
+            .ephemeral(true),
         );
     }
     Ok(())
