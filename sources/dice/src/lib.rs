@@ -21,7 +21,7 @@ use zaun_bot::prelude::*;
 pub(crate) struct Dice;
 
 /// Dice reacts to nothing but its commands, which the router answers.
-impl Bot for Dice {}
+impl EventHandler for Dice {}
 
 impl Framework for Dice {
     fn router() -> Router<Self> {

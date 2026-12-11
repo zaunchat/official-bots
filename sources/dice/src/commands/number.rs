@@ -1,7 +1,6 @@
 //! `/number min max`: a random whole number between the two, both included, said in the
 //! channel. The two may be given in either order.
 
-use zaun_bot::framework::HandlerResult;
 use zaun_bot::prelude::*;
 
 use super::answer;
@@ -9,19 +8,19 @@ use crate::Dice;
 
 pub const NAME: &str = "number";
 
-pub fn definition() -> SlashCommand {
-    SlashCommand::new(NAME, "A random whole number between two numbers")
-        .option(CommandOptionBuilder::integer("min", "The smallest number").required())
-        .option(CommandOptionBuilder::integer("max", "The largest number").required())
+pub fn definition() -> CreateCommand {
+    CreateCommand::new(NAME, "A random whole number between two numbers")
+        .option(CreateCommandOption::integer("min", "The smallest number").required())
+        .option(CreateCommandOption::integer("max", "The largest number").required())
 }
 
-pub fn run(_: &mut Dice, ctx: &Context, command: &CommandData) -> HandlerResult {
-    let (Some(min), Some(max)) = (command.int("min"), command.int("max")) else {
+pub fn run(_: &mut Dice, _: &Context, command: &CommandInteraction) -> Result {
+    let (Some(min), Some(max)) = (command.get::<i64>("min"), command.get::<i64>("max")) else {
         return Err("Give both a smallest and a largest number.".into());
     };
     let n = Rng::new().range(min, max);
     answer(
-        ctx,
+        command,
         format!("🔢 **{n}** (between {} and {})", min.min(max), min.max(max)),
     );
     Ok(())
