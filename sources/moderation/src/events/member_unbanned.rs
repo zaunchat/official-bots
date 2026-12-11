@@ -9,9 +9,9 @@ use crate::Moderation;
 use crate::bans;
 use crate::modlog::{self, GREEN, entry, reason_line};
 
-pub fn handle(bot: &Moderation, unban: &MemberUnban) {
+pub fn handle(bot: &Moderation, ctx: &Context, unban: &MemberUnban) {
     bans::forget(&unban.member_id);
-    if unban.by.is_some() && unban.by == bot.me {
+    if unban.by.as_deref().is_some_and(|by| ctx.is_me(by)) {
         return;
     }
     modlog::post(

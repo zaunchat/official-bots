@@ -11,8 +11,8 @@ use crate::Moderation;
 use crate::bans::{self, BanRecord};
 use crate::modlog::{self, RED, entry, reason_line};
 
-pub fn handle(bot: &Moderation, ban: &MemberBan) {
-    if ban.by.is_some() && ban.by == bot.me {
+pub fn handle(bot: &Moderation, ctx: &Context, ban: &MemberBan) {
+    if ban.by.as_deref().is_some_and(|by| ctx.is_me(by)) {
         return; // logged when the bot did it
     }
     bans::remember(BanRecord {

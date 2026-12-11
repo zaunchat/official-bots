@@ -8,8 +8,9 @@
 use std::collections::VecDeque;
 
 use serde::{Deserialize, Serialize};
-use zaun_bot::messages;
+// Editing a message known only by id has no object call: the raw one.
 use zaun_bot::prelude::*;
+use zaun_bot::raw::messages;
 
 use crate::modlog::{BLUE, entry};
 use crate::store;
@@ -28,8 +29,8 @@ pub struct EditEntry {
 }
 
 /// The edit entry with its text taken back, once the message is deleted.
-fn redacted(e: &EditEntry) -> Reply {
-    Reply::new().embed(entry(
+fn redacted(e: &EditEntry) -> CreateMessage {
+    CreateMessage::new().embed(entry(
         "Message edited",
         BLUE,
         &[

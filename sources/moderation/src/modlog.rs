@@ -7,7 +7,7 @@
 //! yellow for warnings, green for what is lifted, violet for purges, gray for deletions and
 //! the log's first entry. Edits and cleared warnings keep the bot's own blue.
 
-use zaun_bot::messages;
+use zaun_bot::ChannelHandle;
 use zaun_bot::prelude::*;
 use zaun_bot::text::{key_values, truncate};
 use zaun_bot::time::now_ms;
@@ -19,9 +19,9 @@ pub use zaun_bot::text::color::{GRAY, GREEN, ORANGE, RED, VIOLET, YELLOW};
 pub const BLUE: u32 = 0x0019_71c2;
 
 /// A mod-log entry.
-pub fn entry(title: &str, color: u32, lines: &[(&str, String)]) -> EmbedBuilder {
+pub fn entry(title: &str, color: u32, lines: &[(&str, String)]) -> CreateEmbed {
     let lines: Vec<(&str, &str)> = lines.iter().map(|(k, v)| (*k, v.as_str())).collect();
-    EmbedBuilder::new()
+    CreateEmbed::new()
         .title(title)
         .color(color)
         .description(key_values(&lines))
@@ -34,9 +34,9 @@ pub fn reason_line(reason: Option<&str>) -> String {
 }
 
 /// Posts an entry in the mod log, if there is one. Returns where it went (channel, message).
-pub fn post(bot: &Moderation, embed: EmbedBuilder) -> Option<(String, String)> {
+pub fn post(bot: &Moderation, embed: CreateEmbed) -> Option<(String, String)> {
     let channel = bot.settings.log_channel.clone()?;
-    match messages::send(&channel, &Reply::new().embed(embed).silent().build(), None) {
+    match ChannelHandle::new(channel.as_str()).send(CreateMessage::new().embed(embed).silent()) {
         Ok(id) => Some((channel, id)),
         Err(e) => {
             log_info!("mod log not written: {}", e.code);

@@ -4,7 +4,6 @@
 
 use zaun_bot::framework::BotError;
 use zaun_bot::prelude::*;
-use zaun_bot::{community, messages};
 
 use crate::{Moderation, rank};
 
@@ -12,13 +11,11 @@ use crate::{Moderation, rank};
 ///
 /// # Errors
 /// "Pick a member." when there is none.
-pub fn picked(command: &CommandData) -> Result<Member, BotError> {
-    let id = command.id("member").ok_or("Pick a member.")?;
+pub fn picked(command: &CommandInteraction) -> Result<Member, BotError> {
     command
-        .member("member")
-        .cloned()
-        .or_else(|| community::get_member(id).ok())
-        .ok_or_else(|| "Pick a member.".into())
+        .option("member")
+        .member()
+        .map_err(|_| "Pick a member.".into())
 }
 
 /// The member named by the `member` option, once the moderator may act on them (checked
@@ -26,28 +23,32 @@ pub fn picked(command: &CommandData) -> Result<Member, BotError> {
 ///
 /// # Errors
 /// Why the moderator may not, for them to read.
-pub fn target(bot: &Moderation, ctx: &Context, command: &CommandData) -> Result<Member, BotError> {
+pub fn target(
+    bot: &Moderation,
+    ctx: &Context,
+    command: &CommandInteraction,
+) -> Result<Member, BotError> {
     let target = picked(command)?;
     rank::check(
-        (&ctx.member.member_id, &ctx.member.role_ids),
+        (&command.member().member_id, &command.member().role_ids),
         (&target.member_id, &target.role_ids),
         bot.settings.owner.as_deref(),
-        bot.me.as_deref(),
-        &community::list_roles().unwrap_or_default(),
+        ctx.me().map(|me| me.member_id.as_str()),
+        &ctx.community().roles().fetch_all().unwrap_or_default(),
     )
     .map_err(|why| why.say(bot.settings.owner.is_some()))?;
     Ok(target)
 }
 
 /// Tells a member by direct message, when the owner turned that on. Whether it arrived.
-pub fn notify(bot: &Moderation, member: &str, text: String) -> bool {
+pub fn notify(bot: &Moderation, member: &Member, text: String) -> bool {
     if !bot.settings.notify {
         return false;
     }
-    match messages::dm(member, &Reply::new().content(text).build()) {
+    match member.send(text) {
         Ok(_) => true,
         Err(e) => {
-            log_info!("no direct message to {member}: {}", e.code);
+            log_info!("no direct message to {}: {}", member.member_id, e.code);
             false
         }
     }

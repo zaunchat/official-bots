@@ -2,19 +2,17 @@
 //! They are told by direct message first (once out, a message may no longer reach them), and
 //! the mod log records it.
 
-use zaun_bot::community;
-use zaun_bot::framework::HandlerResult;
 use zaun_bot::prelude::*;
 
-use super::{member_option, reason, reason_option};
+use super::{member_option, reason, reason_option, tell};
 use crate::modlog::{self, ORANGE, entry, reason_line};
 use crate::text::refused;
 use crate::{Moderation, members};
 
 pub const NAME: &str = "kick";
 
-pub fn definition() -> SlashCommand {
-    SlashCommand::new(
+pub fn definition() -> CreateCommand {
+    CreateCommand::new(
         NAME,
         "Remove a member (they can join again with an invitation)",
     )
@@ -23,7 +21,7 @@ pub fn definition() -> SlashCommand {
     .option(reason_option("Why"))
 }
 
-pub fn run(bot: &mut Moderation, ctx: &Context, command: &CommandData) -> HandlerResult {
+pub fn run(bot: &mut Moderation, ctx: &Context, command: &CommandInteraction) -> Result {
     let target = members::target(bot, ctx, command)?;
     let reason = reason(command)?;
     let because = reason
@@ -33,13 +31,13 @@ pub fn run(bot: &mut Moderation, ctx: &Context, command: &CommandData) -> Handle
     // Told first: once they are out, a direct message may no longer reach them.
     let told = members::notify(
         bot,
-        &target.member_id,
+        &target,
         format!(
             "You were removed from the community{because}. You can join again with a new \
              invitation."
         ),
     );
-    if let Err(e) = community::kick(&target.member_id, reason.as_deref()) {
+    if let Err(e) = target.kick(reason.as_deref()) {
         let mut text = refused("kick them", &e, "Kick members");
         if told {
             text.push_str(" (They already got the direct message.)");
@@ -60,11 +58,11 @@ pub fn run(bot: &mut Moderation, ctx: &Context, command: &CommandData) -> Handle
                         target.display_name
                     ),
                 ),
-                ("Moderator", mention::member(&ctx.member.member_id)),
+                ("Moderator", mention::member(&command.member().member_id)),
                 ("Reason", reason_line(reason.as_deref())),
             ],
         ),
     );
-    let _ = ctx.reply_ephemeral(format!("Kicked {}.", target.display_name));
+    let _ = tell(command, format!("Kicked {}.", target.display_name));
     Ok(())
 }

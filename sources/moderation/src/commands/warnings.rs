@@ -1,12 +1,11 @@
 //! `/warnings`: a member's warnings, newest first (the last 20), each with its number, reason,
 //! moderator and age. The answer is shown only to whoever asked.
 
-use zaun_bot::framework::HandlerResult;
 use zaun_bot::prelude::*;
 use zaun_bot::text::truncate;
 use zaun_bot::time::now_ms;
 
-use super::member_option;
+use super::{member_option, tell};
 use crate::settings::Warnings;
 use crate::{Moderation, duration, members, store};
 
@@ -14,17 +13,17 @@ pub const NAME: &str = "warnings";
 /// How many warnings the answer lists.
 const SHOWN: usize = 20;
 
-pub fn definition() -> SlashCommand {
-    SlashCommand::new(NAME, "A member's warnings")
+pub fn definition() -> CreateCommand {
+    CreateCommand::new(NAME, "A member's warnings")
         .needs(Permissions::TIMEOUT_MEMBERS)
         .option(member_option("Whose warnings"))
 }
 
-pub fn run(_: &mut Moderation, ctx: &Context, command: &CommandData) -> HandlerResult {
+pub fn run(_: &mut Moderation, _: &Context, command: &CommandInteraction) -> Result {
     let target = members::picked(command)?;
     let warns: Warnings = store::load(&store::warnings(&target.member_id)).unwrap_or_default();
     if warns.list.is_empty() {
-        let _ = ctx.reply_ephemeral(format!("{} has no warnings.", target.display_name));
+        let _ = tell(command, format!("{} has no warnings.", target.display_name));
         return Ok(());
     }
     let at = now_ms();
@@ -47,6 +46,6 @@ pub fn run(_: &mut Moderation, ctx: &Context, command: &CommandData) -> HandlerR
     if warns.list.len() > SHOWN {
         text.push_str("…and older ones.\n");
     }
-    let _ = ctx.reply_ephemeral(truncate(&text, 3900));
+    let _ = tell(command, truncate(&text, 3900));
     Ok(())
 }

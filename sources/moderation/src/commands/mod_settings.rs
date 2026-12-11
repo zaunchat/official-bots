@@ -3,70 +3,77 @@
 //! to the owner only, so whoever uses it is the owner: the bot remembers them, to keep their
 //! messages out of `/purge` and to check rank the way the host does.
 
-use zaun_bot::framework::HandlerResult;
 use zaun_bot::prelude::*;
 
-use super::not_saved;
+use super::{not_saved, tell};
 use crate::modlog::{self, GRAY, entry};
 use crate::settings::Settings;
 use crate::{Moderation, duration, store};
 
 pub const NAME: &str = "mod-settings";
 
-pub fn definition() -> SlashCommand {
-    let on_off = || CommandOptionBuilder::boolean("on", "On or off").required();
-    SlashCommand::new(NAME, "Set up the moderation bot (owner only)")
+pub fn definition() -> CreateCommand {
+    let on_off = || CreateCommandOption::boolean("on", "On or off").required();
+    CreateCommand::new(NAME, "Set up the moderation bot (owner only)")
         .owner_only()
         .sub_command(
-            SubCommand::new("log-channel", "Keep the mod log in this channel")
-                .option(CommandOptionBuilder::channel("channel", "The mod-log channel").required()),
+            CreateSubCommand::new("log-channel", "Keep the mod log in this channel")
+                .option(CreateCommandOption::channel("channel", "The mod-log channel").required()),
         )
-        .sub_command(SubCommand::new("log-off", "Stop the mod log"))
+        .sub_command(CreateSubCommand::new("log-off", "Stop the mod log"))
         .sub_command(
-            SubCommand::new("escalation", "Time members out after a number of warnings")
+            CreateSubCommand::new("escalation", "Time members out after a number of warnings")
                 .option(
-                    CommandOptionBuilder::integer("warnings", "Every this many warnings (0: off)")
+                    CreateCommandOption::integer("warnings", "Every this many warnings (0: off)")
                         .required()
                         .range(0.0, 20.0),
                 )
                 .option(
-                    CommandOptionBuilder::string("timeout", "For how long, like 1h (1h if empty)")
+                    CreateCommandOption::string("timeout", "For how long, like 1h (1h if empty)")
                         .length(1, 40),
                 ),
         )
         .sub_command(
-            SubCommand::new(
+            CreateSubCommand::new(
                 "notify",
                 "Tell members by direct message when they are warned, timed out, kicked or banned",
             )
             .option(on_off()),
         )
         .sub_command(
-            SubCommand::new(
+            CreateSubCommand::new(
                 "log-edits",
                 "Log edited messages, with the text before and after",
             )
             .option(on_off()),
         )
         .sub_command(
-            SubCommand::new(
+            CreateSubCommand::new(
                 "log-deletes",
                 "Log deleted messages (who and where, never the text)",
             )
             .option(on_off()),
         )
-        .sub_command(SubCommand::new("show", "Show the settings"))
+        .sub_command(CreateSubCommand::new("show", "Show the settings"))
 }
 
-pub fn run(bot: &mut Moderation, ctx: &Context, command: &CommandData) -> HandlerResult {
+pub fn run(bot: &mut Moderation, _: &Context, command: &CommandInteraction) -> Result {
     // Only the owner can use this command, so whoever does is the owner.
     let mut next = bot.settings.clone();
-    next.owner = Some(ctx.member.member_id.clone());
-    let sub = command.sub_command.as_deref().unwrap_or_default();
+    next.owner = Some(command.member().member_id.clone());
+    let sub = command.sub_command().unwrap_or_default();
     let answer = match sub {
         "log-channel" => {
-            let id = command.id("channel").ok_or("Pick a channel.")?;
-            next.log_channel_name = command.channel("channel").map(|c| c.name.clone());
+            let id = command
+                .option("channel")
+                .id()
+                .ok()
+                .ok_or("Pick a channel.")?;
+            next.log_channel_name = command
+                .option("channel")
+                .channel()
+                .ok()
+                .map(|c| c.name.clone());
             next.log_channel = Some(id.to_owned());
             format!(
                 "The mod log goes to {}. Make sure only moderators can see it.",
@@ -79,12 +86,12 @@ pub fn run(bot: &mut Moderation, ctx: &Context, command: &CommandData) -> Handle
             "The mod log is off.".to_owned()
         }
         "escalation" => {
-            let at = command.int("warnings").unwrap_or(0);
+            let at = command.option("warnings").integer().unwrap_or(0);
             let at = u32::try_from(at)
                 .ok()
                 .filter(|at| *at <= 20)
                 .ok_or("Pick 0 (off) to 20 warnings.")?;
-            if let Some(text) = command.str("timeout") {
+            if let Ok(text) = command.option("timeout").string() {
                 next.escalate_secs =
                     duration::parse(text).map_err(|why| format!("How long a timeout? {why}."))?;
             }
@@ -99,7 +106,7 @@ pub fn run(bot: &mut Moderation, ctx: &Context, command: &CommandData) -> Handle
             }
         }
         "notify" => {
-            next.notify = command.bool("on").unwrap_or(true);
+            next.notify = command.option("on").boolean().unwrap_or(true);
             if next.notify {
                 "Members are told by direct message when they are warned, timed out, kicked \
                  or banned (unless they turned off messages from bots)."
@@ -109,14 +116,14 @@ pub fn run(bot: &mut Moderation, ctx: &Context, command: &CommandData) -> Handle
             }
         }
         "log-edits" => {
-            next.log_edits = command.bool("on").unwrap_or(true);
+            next.log_edits = command.option("on").boolean().unwrap_or(true);
             format!(
                 "Edits are {}logged.",
                 if next.log_edits { "" } else { "no longer " }
             )
         }
         "log-deletes" => {
-            next.log_deletes = command.bool("on").unwrap_or(true);
+            next.log_deletes = command.option("on").boolean().unwrap_or(true);
             format!(
                 "Deletions are {}logged.",
                 if next.log_deletes { "" } else { "no longer " }
@@ -134,26 +141,26 @@ pub fn run(bot: &mut Moderation, ctx: &Context, command: &CommandData) -> Handle
         )
     })?;
     bot.settings = next;
-    let _ = ctx.reply_ephemeral(answer);
+    let _ = tell(command, answer);
     if first_log
         && modlog::post(
             bot,
             entry(
                 "Mod log",
                 GRAY,
-                &[("Started by", mention::member(&ctx.member.member_id))],
+                &[("Started by", mention::member(&command.member().member_id))],
             ),
         )
         .is_none()
     {
-        let _ = ctx.followup(
-            Reply::new()
+        let _ = command.follow_up(
+            CreateReply::new()
                 .content(format!(
                     "I couldn't post in {}: check that I can see it, send messages and embed \
                      links there.",
                     bot.settings.log_label()
                 ))
-                .ephemeral(),
+                .ephemeral(true),
         );
     }
     Ok(())

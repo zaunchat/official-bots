@@ -14,7 +14,7 @@ use crate::edit_entries::{self, EditEntry};
 use crate::modlog::{self, BLUE, entry};
 use crate::text::quote;
 
-pub fn handle(bot: &Moderation, ctx: &EventContext, before: Option<String>, message: &Message) {
+pub fn handle(bot: &Moderation, ctx: &Context, before: Option<String>, message: &Message) {
     if !bot.settings.log_edits
         || bot.logs_channel(&message.channel_id)
         || ctx.is_me(&message.author_id)

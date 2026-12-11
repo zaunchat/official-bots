@@ -2,13 +2,11 @@
 //! (by name and reason). It can't lift bans it made itself: the host never lets a bot do
 //! that, so it says who can.
 
-use zaun_bot::framework::HandlerResult;
-use zaun_bot::moderation;
 use zaun_bot::prelude::*;
 use zaun_bot::text::truncate;
 use zaun_bot::types::OptionValue;
 
-use super::{reason, reason_option};
+use super::{reason, reason_option, tell};
 use crate::bans;
 use crate::modlog::{self, GREEN, entry, reason_line};
 use crate::text::refused;
@@ -18,20 +16,22 @@ pub const NAME: &str = "unban";
 /// The most suggestions the host shows.
 const SUGGESTIONS: usize = 25;
 
-pub fn definition() -> SlashCommand {
-    SlashCommand::new(NAME, "Lift a ban")
+pub fn definition() -> CreateCommand {
+    CreateCommand::new(NAME, "Lift a ban")
         .needs(Permissions::BAN_MEMBERS)
         .option(
-            CommandOptionBuilder::string("member", "The banned member (pick, or paste their id)")
+            CreateCommandOption::string("member", "The banned member (pick, or paste their id)")
                 .required()
                 .autocomplete(),
         )
         .option(reason_option("Why"))
 }
 
-pub fn run(bot: &mut Moderation, ctx: &Context, command: &CommandData) -> HandlerResult {
+pub fn run(bot: &mut Moderation, ctx: &Context, command: &CommandInteraction) -> Result {
     let member = command
-        .str("member")
+        .option("member")
+        .string()
+        .ok()
         .and_then(settings::member_id)
         .ok_or("Pick a banned member from the list, or paste their member id.")?;
     if bans::list().iter().any(|b| b.member == member && b.by_me) {
@@ -42,7 +42,7 @@ pub fn run(bot: &mut Moderation, ctx: &Context, command: &CommandData) -> Handle
         );
     }
     let reason = reason(command)?;
-    if let Err(e) = moderation::unban(&member, reason.as_deref()) {
+    if let Err(e) = ctx.community().bans().remove(&member, reason.as_deref()) {
         let text = if e.code == "FORBIDDEN" {
             "I couldn't lift that ban: the host refused. I can only lift bans made by members \
              ranked below me (not my own), and I need the Ban members permission."
@@ -60,20 +60,23 @@ pub fn run(bot: &mut Moderation, ctx: &Context, command: &CommandData) -> Handle
             GREEN,
             &[
                 ("Member", mention::member(&member)),
-                ("Moderator", mention::member(&ctx.member.member_id)),
+                ("Moderator", mention::member(&command.member().member_id)),
                 ("Reason", reason_line(reason.as_deref())),
             ],
         ),
     );
-    let _ = ctx.reply_ephemeral(format!(
-        "Lifted the ban of {}. They can join again with an invitation.",
-        mention::member(&member)
-    ));
+    let _ = tell(
+        command,
+        format!(
+            "Lifted the ban of {}. They can join again with an invitation.",
+            mention::member(&member)
+        ),
+    );
     Ok(())
 }
 
 /// The remembered bans that match what the moderator typed, newest first.
-pub fn autocomplete(command: &CommandData) -> Vec<Choice> {
+pub fn autocomplete(command: &AutocompleteInteraction) -> Vec<Choice> {
     let typed = match command.focused() {
         Some((_, OptionValue::Text(t))) => t.to_lowercase(),
         _ => String::new(),

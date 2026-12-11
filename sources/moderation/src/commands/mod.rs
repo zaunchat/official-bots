@@ -17,6 +17,7 @@ mod warnings;
 
 use zaun_bot::framework::{BotError, Router};
 use zaun_bot::prelude::*;
+use zaun_bot::types::HostError;
 
 use crate::{Moderation, settings};
 
@@ -37,22 +38,30 @@ pub fn router() -> Router<Moderation> {
 }
 
 /// The required `member` option of the commands that act on a member.
-fn member_option(what: &str) -> CommandOptionBuilder {
-    CommandOptionBuilder::user("member", what).required()
+fn member_option(what: &str) -> CreateCommandOption {
+    CreateCommandOption::user("member", what).required()
 }
 
 /// The `reason` option, up to the host's 512 characters.
-fn reason_option(what: &str) -> CommandOptionBuilder {
-    CommandOptionBuilder::string("reason", what).length(1, 512)
+fn reason_option(what: &str) -> CreateCommandOption {
+    CreateCommandOption::string("reason", what).length(1, 512)
 }
 
 /// The reason the moderator gave, trimmed (none when empty).
 ///
 /// # Errors
 /// Why it can't be used, for the moderator.
-fn reason(command: &CommandData) -> Result<Option<String>, BotError> {
-    settings::check_reason(command.str("reason"))
+fn reason(command: &CommandInteraction) -> Result<Option<String>, BotError> {
+    settings::check_reason(command.option("reason").string().ok())
         .map_err(|why| format!("I can't use that reason: {why}.").into())
+}
+
+/// Answers the moderator, privately.
+fn tell(
+    command: &CommandInteraction,
+    text: impl Into<CreateReply>,
+) -> core::result::Result<Option<Id>, HostError> {
+    command.reply(text.into().ephemeral(true))
 }
 
 /// A message for the bot's log when a save fails, and the moderator's answer.

@@ -13,7 +13,7 @@ use crate::modlog::{self, GRAY, entry};
 use crate::{Moderation, edit_entries};
 
 /// One message was deleted.
-pub fn handle(bot: &mut Moderation, ctx: &EventContext, channel_id: &str, message_id: &str) {
+pub fn handle(bot: &mut Moderation, ctx: &Context, channel_id: &str, message_id: &str) {
     edit_entries::take_back(message_id);
     let author = bot.authors.remove(message_id).map(|(a, _)| a);
     if !bot.settings.log_deletes

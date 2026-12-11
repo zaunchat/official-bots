@@ -2,14 +2,13 @@
 //! one member. It reads up to 500 messages back to find them, and skips the owner's, which
 //! the host never lets anyone delete. The mod log records how many went.
 //!
-//! It does not use the SDK's `moderation::purge`, which deletes page by page and reads as far
-//! back as it takes: `/purge` reads at most 500 messages, deletes once, and tells a refused
-//! read from a refused delete.
+//! It does not use the SDK's `moderation::purge` (`InteractionContext::purge`), which deletes
+//! page by page and reads as far back as it takes: `/purge` reads at most 500 messages,
+//! deletes once, and tells a refused read from a refused delete.
 
-use zaun_bot::framework::HandlerResult;
+use zaun_bot::moderation;
 use zaun_bot::prelude::*;
 use zaun_bot::time::now_ms;
-use zaun_bot::{messages, moderation};
 
 use crate::Moderation;
 use crate::modlog::{self, VIOLET, entry};
@@ -19,36 +18,38 @@ pub const NAME: &str = "purge";
 /// How much history `/purge` reads: five pages of 100.
 const PURGE_PAGES: usize = 5;
 
-pub fn definition() -> SlashCommand {
-    SlashCommand::new(NAME, "Delete the most recent messages here (up to 100)")
+pub fn definition() -> CreateCommand {
+    CreateCommand::new(NAME, "Delete the most recent messages here (up to 100)")
         .needs(Permissions::MANAGE_MESSAGES)
         .option(
-            CommandOptionBuilder::integer("count", "How many, 1 to 100")
+            CreateCommandOption::integer("count", "How many, 1 to 100")
                 .required()
                 .range(1.0, 100.0),
         )
-        .option(CommandOptionBuilder::user(
+        .option(CreateCommandOption::user(
             "member",
             "Only this member's messages",
         ))
 }
 
-pub fn run(bot: &mut Moderation, ctx: &Context, command: &CommandData) -> HandlerResult {
-    let n = usize::try_from(command.int("count").unwrap_or(0))
+pub fn run(bot: &mut Moderation, _: &Context, command: &CommandInteraction) -> Result {
+    let n = usize::try_from(command.option("count").integer().unwrap_or(0))
         .ok()
         .filter(|n| (1..=moderation::BULK_MAX).contains(n))
         .ok_or("Pick how many: 1 to 100.")?;
-    let from = command.id("member").map(str::to_owned);
-    let _ = ctx.defer(true);
+    let from = command.option("member").id().ok().map(str::to_owned);
+    let _ = command.defer_ephemeral();
     let owner = bot.settings.owner.clone();
-    let channel = ctx.channel_id.clone();
+    let channel = command.channel_id().to_owned();
+    let messages = command.channel().messages();
     let mut ids = Vec::new();
     let mut before = None;
     for _ in 0..PURGE_PAGES {
-        let mut page = match messages::history(&channel, before, 100) {
+        let mut page = match messages.history(before, 100) {
             Ok(p) => p,
             Err(e) => {
-                let _ = ctx.edit_original(refused("read this channel", &e, "Read message history"));
+                let _ =
+                    command.edit_reply(refused("read this channel", &e, "Read message history"));
                 return Ok(());
             }
         };
@@ -71,16 +72,16 @@ pub fn run(bot: &mut Moderation, ctx: &Context, command: &CommandData) -> Handle
         }
     }
     if ids.is_empty() {
-        let _ = ctx.edit_original("There was nothing to delete.");
+        let _ = command.edit_reply("There was nothing to delete.");
         return Ok(());
     }
     // So the host's bulk-delete event about these is not logged too.
     bot.purged.insert(channel.clone(), now_ms());
-    match moderation::bulk_delete(&channel, &ids) {
+    match messages.bulk_delete(&ids) {
         Ok(gone) => {
             let mut lines = vec![
                 ("Channel", mention::channel(&channel)),
-                ("Moderator", mention::member(&ctx.member.member_id)),
+                ("Moderator", mention::member(&command.member().member_id)),
             ];
             if let Some(f) = &from {
                 lines.push(("From", mention::member(f)));
@@ -97,7 +98,7 @@ pub fn run(bot: &mut Moderation, ctx: &Context, command: &CommandData) -> Handle
                     &lines,
                 ),
             );
-            let _ = ctx.edit_original(format!("Deleted {} message(s).", gone.len()));
+            let _ = command.edit_reply(format!("Deleted {} message(s).", gone.len()));
         }
         Err(e) => {
             let text = if e.code == "FORBIDDEN" {
@@ -108,7 +109,7 @@ pub fn run(bot: &mut Moderation, ctx: &Context, command: &CommandData) -> Handle
             } else {
                 refused("delete them", &e, "Manage messages")
             };
-            let _ = ctx.edit_original(text);
+            let _ = command.edit_reply(text);
         }
     }
     // Answered by editing the deferred reply, so nothing is left for the router to say.

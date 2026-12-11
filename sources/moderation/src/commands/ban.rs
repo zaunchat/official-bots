@@ -2,12 +2,10 @@
 //! are told by direct message first (once out, a message may no longer reach them), the mod
 //! log records it, and the ban is remembered for `/unban`'s suggestions.
 
-use zaun_bot::framework::HandlerResult;
-use zaun_bot::moderation;
 use zaun_bot::prelude::*;
 use zaun_bot::time::now_ms;
 
-use super::{member_option, reason, reason_option};
+use super::{member_option, reason, reason_option, tell};
 use crate::bans::{self, BanRecord};
 use crate::modlog::{self, RED, entry, reason_line};
 use crate::text::refused;
@@ -15,13 +13,13 @@ use crate::{Moderation, duration, members, settings};
 
 pub const NAME: &str = "ban";
 
-pub fn definition() -> SlashCommand {
-    SlashCommand::new(NAME, "Ban a member")
+pub fn definition() -> CreateCommand {
+    CreateCommand::new(NAME, "Ban a member")
         .needs(Permissions::BAN_MEMBERS)
         .option(member_option("Who to ban"))
         .option(reason_option("Why"))
         .option(
-            CommandOptionBuilder::string("delete_messages", "Also delete their recent messages")
+            CreateCommandOption::string("delete_messages", "Also delete their recent messages")
                 .choice("none", "none")
                 .choice("the last hour", "1h")
                 .choice("the last day", "1d")
@@ -29,7 +27,7 @@ pub fn definition() -> SlashCommand {
         )
 }
 
-pub fn run(bot: &mut Moderation, ctx: &Context, command: &CommandData) -> HandlerResult {
+pub fn run(bot: &mut Moderation, ctx: &Context, command: &CommandInteraction) -> Result {
     let target = members::target(bot, ctx, command)?;
     let reason = reason(command)?;
     let because = reason
@@ -39,11 +37,11 @@ pub fn run(bot: &mut Moderation, ctx: &Context, command: &CommandData) -> Handle
     // Told first: once they are out, a direct message may no longer reach them.
     let told = members::notify(
         bot,
-        &target.member_id,
+        &target,
         format!("You were banned from the community{because}"),
     );
-    let delete = settings::ban_delete_secs(command.str("delete_messages"));
-    if let Err(e) = moderation::ban(&target.member_id, reason.as_deref(), delete) {
+    let delete = settings::ban_delete_secs(command.option("delete_messages").string().ok());
+    if let Err(e) = target.ban(reason.as_deref(), delete) {
         let mut text = refused("ban them", &e, "Ban members");
         if told {
             text.push_str(" (They already got the direct message.)");
@@ -59,7 +57,7 @@ pub fn run(bot: &mut Moderation, ctx: &Context, command: &CommandData) -> Handle
                 target.display_name
             ),
         ),
-        ("Moderator", mention::member(&ctx.member.member_id)),
+        ("Moderator", mention::member(&command.member().member_id)),
         ("Reason", reason_line(reason.as_deref())),
     ];
     if let Some(s) = delete {
@@ -76,6 +74,6 @@ pub fn run(bot: &mut Moderation, ctx: &Context, command: &CommandData) -> Handle
         by_me: true,
     });
     modlog::post(bot, entry("Banned", RED, &lines));
-    let _ = ctx.reply_ephemeral(format!("Banned {}.", target.display_name));
+    let _ = tell(command, format!("Banned {}.", target.display_name));
     Ok(())
 }

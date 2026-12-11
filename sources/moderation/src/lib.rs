@@ -11,8 +11,9 @@
 //!
 //! How the code is laid out (every official bot follows it):
 //!
-//! - `lib.rs` (this file): the bot's state, the [`Bot`] impl, which only hands each event to
-//!   its handler, and the [`Framework`] impl, whose router sends each command to its own.
+//! - `lib.rs` (this file): the bot's state, the [`EventHandler`] impl, which only hands each
+//!   event to its handler, and the [`Framework`] impl, whose router sends each command to its
+//!   own.
 //! - `commands/`: one file per slash command, holding its definition and what it does;
 //!   `commands/mod.rs` builds the router.
 //! - `events/`: one file per kind of event the bot reacts to.
@@ -42,7 +43,7 @@ use std::collections::{HashMap, VecDeque};
 
 use zaun_bot::framework::{App, Framework, Router};
 use zaun_bot::prelude::*;
-use zaun_bot::types::{MemberBan, MemberTimeout, MemberUnban};
+use zaun_bot::types::{Event, MemberBan, MemberTimeout, MemberUnban};
 
 use settings::Settings;
 
@@ -51,8 +52,9 @@ use settings::Settings;
 pub(crate) struct Moderation {
     /// What the owner set up with `/mod-settings` (stored).
     pub settings: Settings,
-    /// The bot's own member id.
-    pub me: Option<String>,
+    /// Whether the event being handled happened in a direct message (`before_event`): the
+    /// bot moderates the community's channels, not its own DMs.
+    pub in_dm: bool,
     /// message id -> (author, channel), newest last; memory only.
     pub authors: HashMap<String, (String, String)>,
     pub author_order: VecDeque<String>,
@@ -69,51 +71,63 @@ impl Moderation {
     }
 }
 
-impl Bot for Moderation {
-    fn on_start(&mut self, _: &Config) {
+impl EventHandler for Moderation {
+    fn start(&mut self, _: &Context, _: &Config) -> Result {
         self.settings = store::load(store::SETTINGS).unwrap_or_default();
+        Ok(())
     }
 
-    fn on_ready(&mut self, _: EventContext, me: Ready) {
-        self.me = Some(me.member_id);
+    /// Edits come without a DM flag of their own: it is read from the event here.
+    fn before_event(&mut self, _: &Context, event: &Event) -> Result {
+        self.in_dm = matches!(event, Event::MessageUpdated(m) if m.is_dm);
+        Ok(())
     }
 
-    fn on_message_create(&mut self, _: EventContext, message: Message, is_dm: bool) {
-        if !is_dm {
-            events::message_created::handle(self, &message);
-        }
+    fn message_create(&mut self, _: &Context, message: Message) -> Result {
+        events::message_created::handle(self, &message);
+        Ok(())
     }
 
-    fn on_message_update(
+    /// Direct messages to the bot are not moderated.
+    fn direct_message(&mut self, _: &Context, _: Message) -> Result {
+        Ok(())
+    }
+
+    fn message_update(
         &mut self,
-        ctx: EventContext,
+        ctx: &Context,
         before: Option<String>,
         message: Message,
-        is_dm: bool,
-    ) {
-        if !is_dm {
-            events::message_edited::handle(self, &ctx, before, &message);
+    ) -> Result {
+        if !self.in_dm {
+            events::message_edited::handle(self, ctx, before, &message);
         }
+        Ok(())
     }
 
-    fn on_message_delete(&mut self, ctx: EventContext, channel_id: String, message_id: String) {
-        events::message_deleted::handle(self, &ctx, &channel_id, &message_id);
+    fn message_delete(&mut self, ctx: &Context, channel_id: Id, message_id: Id) -> Result {
+        events::message_deleted::handle(self, ctx, &channel_id, &message_id);
+        Ok(())
     }
 
-    fn on_message_delete_bulk(&mut self, _: EventContext, channel_id: String, ids: Vec<String>) {
+    fn message_delete_bulk(&mut self, _: &Context, channel_id: Id, ids: Vec<Id>) -> Result {
         events::message_deleted::handle_bulk(self, &channel_id, &ids);
+        Ok(())
     }
 
-    fn on_member_ban(&mut self, _: EventContext, ban: MemberBan) {
-        events::member_banned::handle(self, &ban);
+    fn ban_add(&mut self, ctx: &Context, ban: MemberBan) -> Result {
+        events::member_banned::handle(self, ctx, &ban);
+        Ok(())
     }
 
-    fn on_member_unban(&mut self, _: EventContext, unban: MemberUnban) {
-        events::member_unbanned::handle(self, &unban);
+    fn ban_remove(&mut self, ctx: &Context, unban: MemberUnban) -> Result {
+        events::member_unbanned::handle(self, ctx, &unban);
+        Ok(())
     }
 
-    fn on_member_timeout(&mut self, _: EventContext, timeout: MemberTimeout) {
+    fn member_timeout(&mut self, _: &Context, timeout: MemberTimeout) -> Result {
         events::member_timed_out::handle(self, &timeout);
+        Ok(())
     }
 }
 
@@ -124,3 +138,102 @@ impl Framework for Moderation {
 }
 
 export_bot!(App<Moderation>);
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+    use zaun_bot::types::{Mentions, MessageUpdate};
+    use zaun_bot::{Bot, testing};
+
+    use super::*;
+
+    fn bot_with_log() -> Moderation {
+        let mut bot = Moderation::default();
+        bot.settings.log_channel = Some("LOG".to_owned());
+        bot.settings.log_edits = true;
+        bot
+    }
+
+    fn me() -> Context {
+        Context {
+            me: Some(Ready {
+                bot_id: "B".to_owned(),
+                member_id: "BOT".to_owned(),
+                community_id: "COM".to_owned(),
+            }),
+        }
+    }
+
+    fn edited(is_dm: bool) -> Event {
+        let now = zaun_bot::time::now_ms();
+        Event::MessageUpdated(MessageUpdate {
+            message: Message {
+                message_id: "M".to_owned(),
+                channel_id: "C".to_owned(),
+                sequence: 1,
+                author_id: "A".to_owned(),
+                created_at: now,
+                edited_at: Some(now),
+                content: "after".to_owned(),
+                embeds: vec![],
+                components: vec![],
+                flags: 0,
+                reply_to: None,
+                mentions: Mentions {
+                    everyone: false,
+                    members: vec![],
+                    roles: vec![],
+                },
+                attachments: vec![],
+                interaction: None,
+            },
+            is_dm,
+            before: Some("before".to_owned()),
+        })
+    }
+
+    fn sends(calls: &[testing::Call]) -> usize {
+        calls.iter().filter(|c| c.name == "messages.send").count()
+    }
+
+    /// An edit in a channel is logged; one in a direct message with the bot is not (the DM flag
+    /// is read in `before_event`, as `message_update` no longer carries it).
+    #[test]
+    fn edits_in_direct_messages_are_not_logged() {
+        testing::reset();
+        let mut bot = bot_with_log();
+        Bot::on_event(&mut bot, me(), edited(true));
+        assert_eq!(sends(&testing::calls()), 0);
+        Bot::on_event(&mut bot, me(), edited(false));
+        let calls = testing::calls();
+        assert_eq!(sends(&calls), 1);
+        let send = calls.iter().find(|c| c.name == "messages.send").unwrap();
+        assert_eq!(send.args[0], "\"LOG\"");
+        assert!(send.args[1].contains("Message edited"));
+    }
+
+    /// A ban or unban the bot made itself is not logged again; anyone else's is.
+    #[test]
+    fn only_others_bans_are_logged() {
+        testing::reset();
+        let bot = bot_with_log();
+        let ban = |by: &str| MemberBan {
+            member_id: "X".to_owned(),
+            by: Some(by.to_owned()),
+            reason: None,
+        };
+        events::member_banned::handle(&bot, &me(), &ban("BOT"));
+        assert!(testing::calls().is_empty());
+        events::member_banned::handle(&bot, &me(), &ban("MOD"));
+        assert_eq!(sends(&testing::calls()), 1);
+        let unban = |by: &str| MemberUnban {
+            member_id: "X".to_owned(),
+            by: Some(by.to_owned()),
+            reason: None,
+        };
+        events::member_unbanned::handle(&bot, &me(), &unban("BOT"));
+        assert_eq!(sends(&testing::calls()), 0);
+        events::member_unbanned::handle(&bot, &me(), &unban("MOD"));
+        assert_eq!(sends(&testing::calls()), 1);
+    }
+}
