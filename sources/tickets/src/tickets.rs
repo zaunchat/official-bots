@@ -437,20 +437,15 @@ pub fn build_transcript(bot: &Tickets, t: &Ticket) -> String {
     }
     all.sort_by_key(|m| m.sequence);
     all.dedup_by_key(|m| m.sequence);
-    let names = std::cell::RefCell::new(std::collections::HashMap::<String, (String, bool)>::new());
-    names
-        .borrow_mut()
-        .insert(t.opener.clone(), (t.opener_name.clone(), false));
+    // The opener under the name they had when they opened it (they may have left); everyone
+    // else from the SDK's member cache, which asks the host at most once per member.
+    let members = Context::current().members();
     let name_of = |id: &str| -> (String, bool) {
-        if let Some(n) = names.borrow().get(id) {
-            return n.clone();
+        if id == t.opener {
+            return (t.opener_name.clone(), false);
         }
-        let n = Community::new().members().fetch(id).map_or_else(
-            |_| (id.to_owned(), false),
-            |m| (m.display_name.clone(), m.bot_id.is_some()),
-        );
-        names.borrow_mut().insert(id.to_owned(), n.clone());
-        n
+        let name = members.display_name(id).unwrap_or_else(|| id.to_owned());
+        (name, members.is_bot(id))
     };
     let lines: Vec<transcript::Line> = all
         .iter()

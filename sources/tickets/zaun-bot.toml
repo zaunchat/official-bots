@@ -1,5 +1,5 @@
 app_id = "chat.zaun.tickets"
-version = "2.0.2"
+version = "2.0.3"
 name = "Tickets"
 description = "Support tickets: members press a panel button, and each ticket gets its own private channel with the staff. Ticket types with their own category and staff role, claim, add or remove members, close and reopen, transcripts in a log channel. Set up with /tickets setup."
 # Ticket channels: made in a category (MANAGE_CHANNELS), each member let in or out with their
