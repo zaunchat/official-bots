@@ -27,8 +27,9 @@ releases. Every package is copied into a `<app_id>@<version>` release when it is
 ## How it works
 
 1. A maintainer pushes a bot's source (`sources/<dir>/`) and listing to `main`, or raises its
-   version. The release workflow builds and signs it with the CI publisher key, publishes the
-   package as a GitHub release and pushes its release row to `main`
+   version. The release workflow builds and signs it (with the CI publisher key, or the key of
+   the bot's earlier releases: hosts pin a bot's first key), publishes the package as a GitHub
+   release and pushes its release row to `main`
    ([sources/README.md](sources/README.md#release)). A release signed elsewhere comes as a pull
    request that adds its row; the `zaun-registry/validate` check fetches the package, verifies
    its signature and manifest, and checks who may make the change.

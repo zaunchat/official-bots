@@ -5,9 +5,12 @@
 # version bump gets an unsigned dev prerelease instead, which never reaches the catalog.
 #
 # Jobs:
+#   keys     the Environment `zbot-release`, reading no secret's value: only whether
+#            ZBOT_OFFICIAL_SIGNING_KEY is set, so the plan knows which keys this run holds.
 #   plan     no secrets. .github/scripts/release_plan.py on the newest main: each bot whose
-#            version has no row yet. A bot whose last release was signed by another key is
-#            refused (hosts pin the key of the first install; that move is made by hand).
+#            version has no row yet, and the key it is signed with: the key of its previous
+#            release (hosts pin the key of the first install and refuse an update signed by
+#            another), the CI key for a first release. A bot whose key this run lacks is refused.
 #            .github/scripts/dev_plan.py: every other bot whose build inputs changed since its
 #            newest release tag (stable or dev) gets a dev build.
 #   build    no secrets, read-only. Tests each bot and builds it with `zbot build`. The bots'
@@ -17,8 +20,10 @@
 #   notes    the Workers AI token only (CLOUDFLARE_AI_TOKEN). Release notes for each release
 #            of this run, from the bot's commits since its previous stable release
 #            (zaunchat/.github's release-notes action; a plain list when no model answers).
-#   release  the Environment `zbot-release` (main only), which holds ZBOT_SIGNING_KEY, the CI
-#            publisher key (publishers/zaun.toml lists it). `zbot release` packs, signs and
+#   release  the Environment `zbot-release` (main only), which holds the publisher keys
+#            publishers/zaun.toml lists: ZBOT_SIGNING_KEY, the CI key (every bot first released
+#            since 2026-12-09), and ZBOT_OFFICIAL_SIGNING_KEY, the official key (Dice, Poll,
+#            Reminders and Welcome, first released with it). `zbot release` packs, signs and
 #            verifies; the component and package get a build provenance attestation; the
 #            package becomes the GitHub release <dir>-v<version>; `zbot submit` writes the row
 #            and checks the whole registry; the rows are pushed to main and Publish is started.
@@ -61,16 +66,39 @@ concurrency:
 env:
   ZBOT_VERSION: "0.7.0"
   ZBOT_SHA256: "005d477888b4793ffa9b0b500a61426efc60ba3d7faf714e573b72f722167f89"
-  # The CI publisher key's id (publishers/zaun.toml); the key itself is ZBOT_SIGNING_KEY.
+  # The CI publisher key's id (publishers/zaun.toml); the key itself is ZBOT_SIGNING_KEY. It
+  # signs every bot's first release.
   CI_KEY: tvnjYamqi2Tr-91dmYhWcCvUTVbqLfjlFghyAUqDNOQ
+  # The official publisher key's id; the key itself is ZBOT_OFFICIAL_SIGNING_KEY. It signs the
+  # bots first released with it (hosts pin a bot's first key).
+  OFFICIAL_KEY: DquaRhfIhonUOVXnK1Y2WCuz12m6d9bPe9WbA7va4Gk
 
 defaults:
   run:
     shell: bash
 
 jobs:
+  # Which keys the release job will hold. The comparison is made by GitHub; no key's value is
+  # used here. Off main (or where the Environment refuses the ref) the plan holds the CI key only.
+  keys:
+    name: Keys held
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: zbot-release
+    permissions: {}
+    outputs:
+      official: ${{ steps.held.outputs.official }}
+    steps:
+      - name: Is the official key set?
+        id: held
+        env:
+          OFFICIAL: ${{ secrets.ZBOT_OFFICIAL_SIGNING_KEY != '' }}
+        run: echo "official=$OFFICIAL" >> "$GITHUB_OUTPUT"
+
   plan:
     name: Plan
+    needs: keys
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -91,9 +119,14 @@ jobs:
         id: plan
         env:
           RUN_NUMBER: ${{ github.run_number }}
+          HOLDS_OFFICIAL: ${{ needs.keys.outputs.official == 'true' }}
         run: |
           set -euo pipefail
-          python3 .github/scripts/release_plan.py . "$CI_KEY" > "$RUNNER_TEMP/plan.json"
+          held=()
+          if [[ "$HOLDS_OFFICIAL" == true ]]; then
+            held+=("$OFFICIAL_KEY")
+          fi
+          python3 .github/scripts/release_plan.py . "$CI_KEY" "${held[@]}" > "$RUNNER_TEMP/plan.json"
           python3 .github/scripts/dev_plan.py . "$RUNNER_TEMP/plan.json" "$RUN_NUMBER" > "$RUNNER_TEMP/dev.json"
           jq . "$RUNNER_TEMP/plan.json" "$RUNNER_TEMP/dev.json"
           jq -r '.refused[] | "::error title=Not released::" + .' "$RUNNER_TEMP/plan.json"
@@ -105,7 +138,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           {
             echo "## Release plan"
-            jq -r '.bots[] | "- " + .app_id + " " + .version' "$RUNNER_TEMP/plan.json"
+            jq -r '.bots[] | "- " + .app_id + " " + .version + " (key " + .key + ")"' "$RUNNER_TEMP/plan.json"
             jq -r '.refused[] | "- not released: " + .' "$RUNNER_TEMP/plan.json"
             jq -e '(.bots | length) + (.refused | length) == 0' "$RUNNER_TEMP/plan.json" > /dev/null \
               && echo "Nothing to release."
@@ -120,7 +153,7 @@ jobs:
   refused:
     name: Refused bots
     needs: plan
-    if: needs.plan.outputs.refused != '0'
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.refused != '0' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
@@ -318,33 +351,41 @@ jobs:
       - name: Install zbot (pinned by SHA-256)
         run: *install-zbot
 
-      # The key reaches only this step, through the environment; zbot never prints it, and
-      # zbot drops it from the environment of anything it runs.
+      # The keys reach only this step, through the environment; zbot never prints them, and
+      # zbot drops ZBOT_SIGNING_KEY from the environment of anything it runs. Each bot is signed
+      # with the key the plan named for it, handed to zbot as ZBOT_SIGNING_KEY.
       - name: Pack, sign and verify (zbot release)
         env:
           BOTS: ${{ needs.plan.outputs.bots }}
           SHA: ${{ needs.plan.outputs.sha }}
           GH_TOKEN: ${{ github.token }}
-          ZBOT_SIGNING_KEY: ${{ secrets.ZBOT_SIGNING_KEY }}
+          CI_SIGNING_KEY: ${{ secrets.ZBOT_SIGNING_KEY }}
+          OFFICIAL_SIGNING_KEY: ${{ secrets.ZBOT_OFFICIAL_SIGNING_KEY }}
         run: |
           set -euo pipefail
-          if [[ -z "$ZBOT_SIGNING_KEY" ]]; then
-            echo "::error title=ZBOT_SIGNING_KEY::No publisher key: add ZBOT_SIGNING_KEY (the whole key file text) to the zbot-release Environment."
-            exit 1
-          fi
           mkdir -p "$RUNNER_TEMP/dist"
-          for row in $(jq -c '.[]' <<< "$BOTS"); do
+          while IFS= read -r row <&3; do
             dir="$(jq -r .dir <<< "$row")"
             tag="$(jq -r .tag <<< "$row")"
             app_id="$(jq -r .app_id <<< "$row")"
             version="$(jq -r .version <<< "$row")"
+            key="$(jq -r .key <<< "$row")"
             file="$RUNNER_TEMP/dist/$app_id-$version.zbot"
+            case "$key" in
+              "$CI_KEY") secret=ZBOT_SIGNING_KEY signing_key="$CI_SIGNING_KEY" ;;
+              "$OFFICIAL_KEY") secret=ZBOT_OFFICIAL_SIGNING_KEY signing_key="$OFFICIAL_SIGNING_KEY" ;;
+              *) echo "::error::$app_id $version: no secret holds the key $key."; exit 1 ;;
+            esac
+            if [[ -z "$signing_key" ]]; then
+              echo "::error title=$secret::No publisher key for $app_id: add $secret (the whole key file text) to the zbot-release Environment."
+              exit 1
+            fi
             # A rerun: the release exists (releases are immutable), so use its package.
             if gh release view "$tag" --json assets --jq '.assets[].name' 2> /dev/null | grep -qxF "$app_id-$version.zbot"; then
               gh release download "$tag" --pattern "$app_id-$version.*" --dir "$RUNNER_TEMP/dist" --clobber
               echo "reused the release $tag"
             else
-              zbot release "sources/$dir" --component "$RUNNER_TEMP/components/$dir.wasm" \
+              ZBOT_SIGNING_KEY="$signing_key" zbot release "sources/$dir" --component "$RUNNER_TEMP/components/$dir.wasm" \
                 --source-repo "$GITHUB_REPOSITORY" --source-rev "$SHA" \
                 --repo-id "$GITHUB_REPOSITORY_ID" -o "$RUNNER_TEMP/dist" --format json > "$RUNNER_TEMP/release.json"
               if [[ "$(jq -r .file "$RUNNER_TEMP/release.json")" != "$file" ]]; then
@@ -355,12 +396,12 @@ jobs:
             zbot verify "$file" --format json > "$RUNNER_TEMP/verify.json"
             if [[ "$(jq -r .app_id "$RUNNER_TEMP/verify.json")" != "$app_id" \
                 || "$(jq -r .version "$RUNNER_TEMP/verify.json")" != "$version" \
-                || "$(jq -r .key "$RUNNER_TEMP/verify.json")" != "$CI_KEY" ]]; then
-              echo "::error::$file is not $app_id $version signed by the CI key."
+                || "$(jq -r .key "$RUNNER_TEMP/verify.json")" != "$key" ]]; then
+              echo "::error::$file is not $app_id $version signed by the key $key."
               jq . "$RUNNER_TEMP/verify.json"
               exit 1
             fi
-          done
+          done 3< <(jq -c '.[]' <<< "$BOTS")
 
       - name: Attest build provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
@@ -386,6 +427,8 @@ jobs:
             app_id="$(jq -r .app_id <<< "$row")"
             version="$(jq -r .version <<< "$row")"
             name="$(jq -r .name <<< "$row")"
+            key="$(jq -r .key <<< "$row")"
+            if [[ "$key" == "$CI_KEY" ]]; then signer="the CI publisher key"; else signer="the official publisher key"; fi
             files=("$RUNNER_TEMP/dist/$app_id-$version.zbot")
             if [[ -f "$RUNNER_TEMP/dist/$app_id-$version.release.toml" ]]; then
               files+=("$RUNNER_TEMP/dist/$app_id-$version.release.toml")
@@ -395,7 +438,7 @@ jobs:
               prerelease=(--prerelease)
             fi
             {
-              echo "$app_id $version, built from $SHA and signed by the CI publisher key \`$CI_KEY\` (release.yml)."
+              echo "$app_id $version, built from $SHA and signed by $signer \`$key\` (release.yml)."
               if [[ -s "$RUNNER_TEMP/notes/$tag.md" ]]; then
                 echo
                 cat "$RUNNER_TEMP/notes/$tag.md"
@@ -411,7 +454,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          for row in $(jq -c '.[]' <<< "$BOTS"); do
+          while IFS= read -r row <&3; do
             tag="$(jq -r .tag <<< "$row")"
             app_id="$(jq -r .app_id <<< "$row")"
             version="$(jq -r .version <<< "$row")"
@@ -419,12 +462,12 @@ jobs:
             zbot submit --registry . --package "$RUNNER_TEMP/dist/$asset" \
               --url "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$asset" \
               --publisher zaun
-          done
+          done 3< <(jq -c '.[]' <<< "$BOTS")
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add bots/*/releases.toml
           git commit -m "Release $(jq -r 'map(.app_id + " " + .version) | join(", ")' <<< "$BOTS")" \
-            -m "Signed by the CI publisher key $CI_KEY; built from ${{ needs.plan.outputs.sha }} (release.yml)."
+            -m "Signed by $(jq -r 'map(.app_id + ": " + .key) | join(", ")' <<< "$BOTS"); built from ${{ needs.plan.outputs.sha }} (release.yml)."
           remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           for attempt in 1 2 3; do
             if git push "$remote" HEAD:main; then

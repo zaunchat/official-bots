@@ -3,11 +3,17 @@
 
 A bot needs one when sources/<dir>/zaun-bot.toml names a version that bots/<app_id>/
 releases.toml has no row for, and bots/<app_id>/listing.toml exists (a bot is listed before
-it is released). A bot whose previous release was signed by another key is refused: hosts pin
-the key of the first install, so moving a bot to the CI key is a key transition, made by hand.
+it is released).
 
-Usage: release_plan.py REPO_ROOT CI_KEY_ID
-Prints one JSON object: {"bots": [...], "refused": [...]}. Reads files only.
+Each release is signed with the key of the bot's previous release, and a bot's first release
+with the CI key. Hosts pin the key of a bot's first install and refuse an update signed by
+another (the catalog marks it key_changed, and it can only be installed anew), so a bot never
+changes key here. A bot whose key this run does not hold is refused.
+
+Usage: release_plan.py REPO_ROOT CI_KEY_ID [HELD_KEY_ID ...]
+CI_KEY_ID is the key for first releases; it and each HELD_KEY_ID are the keys this run can
+sign with. Prints one JSON object: {"bots": [...], "refused": [...]}; each bot names its "key".
+Reads files only.
 """
 
 import json
@@ -24,6 +30,7 @@ DIR = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 def main() -> int:
     root = Path(sys.argv[1])
     ci_key = sys.argv[2]
+    held = {ci_key, *sys.argv[3:]}
     bots, refused = [], []
     for manifest in sorted((root / "sources").glob("*/zaun-bot.toml")):
         directory = manifest.parent.name
@@ -40,11 +47,12 @@ def main() -> int:
         rows = tomllib.loads(releases_file.read_text()).get("release", []) if releases_file.is_file() else []
         if any(r.get("version") == version for r in rows):
             continue
-        if rows and rows[-1].get("key") != ci_key:
+        key = rows[-1].get("key", "") if rows else ci_key
+        if key not in held:
             refused.append(
-                f"{app_id} {version}: its releases are signed by key {rows[-1].get('key')}, not the CI key "
-                f"{ci_key}. Sign it with that key by hand (sources/README.md), or move it to the CI key "
-                "with a key transition."
+                f"{app_id} {version}: its releases are signed by key {key}, which this run does not "
+                "hold. Add that key to the zbot-release Environment (sources/README.md#release) and "
+                "run Release again."
             )
             continue
         bots.append(
@@ -54,6 +62,7 @@ def main() -> int:
                 "version": version,
                 "name": name,
                 "tag": f"{directory}-v{version}",
+                "key": key,
             }
         )
     print(json.dumps({"bots": bots, "refused": refused}))

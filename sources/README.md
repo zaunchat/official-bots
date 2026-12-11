@@ -79,24 +79,26 @@ in a bot's `zaun-bot.toml`, and push to `main`. [`release.yml`](../.github/workf
 then, for each bot whose version has no row yet:
 
 1. tests it and builds it with `zbot build` (no secrets in that job);
-2. packs, signs and verifies it with `zbot release`, using the **CI publisher key** (the
-   `zbot-release` Environment's `ZBOT_SIGNING_KEY`, listed in `publishers/zaun.toml` and on
-   `zaun.chat/.well-known/zaun-publisher.txt`), and attests the build;
+2. packs, signs and verifies it with `zbot release`, and attests the build. A bot's first
+   release is signed with the **CI publisher key** (the `zbot-release` Environment's
+   `ZBOT_SIGNING_KEY`); every later release with the key of the bot's previous release;
 3. publishes the package as the GitHub release `<dir>-v<version>` of this repository;
 4. writes the row with `zbot submit`, which checks the whole registry, pushes it to `main` and
    starts Publish, which puts the release in the signed catalog.
 
-Hosts pin the key of a bot's first install. Dice, Poll, Reminders and Welcome were first
-released with the offline official key, so the workflow refuses to sign their updates with the
-CI key (the run goes red and says so). Release those by hand with the offline key:
+No bot is signed by hand. Hosts pin the key of a bot's first install and refuse an update
+signed by another key (the catalog marks such a release `key_changed`, and it can only be
+installed anew, losing the bot's storage), so a bot keeps its key for good. Dice, Poll,
+Reminders and Welcome were first released with the **official publisher key**, so the
+Environment holds it too, as `ZBOT_OFFICIAL_SIGNING_KEY`, and the workflow signs their releases
+with it. Both keys are listed in `publishers/zaun.toml` and on
+`zaun.chat/.well-known/zaun-publisher.txt`. A bot whose key the Environment lacks is refused
+(the run goes red and names the secret); the other bots still release. To give the
+Environment a key, from a checkout of this repository:
 
 ```sh
-zbot build poll
-zbot release poll --key official-bots.key --source-repo zaunchat/official-bots \
-  --source-rev "$(git rev-parse HEAD)" --repo-id 1484110932
-gh release create poll-v1.1.0 dist/chat.zaun.poll-1.1.0.zbot --target "$(git rev-parse HEAD)"
-zbot submit --registry .. --package dist/chat.zaun.poll-1.1.0.zbot --publisher zaun \
-  --url https://github.com/zaunchat/official-bots/releases/download/poll-v1.1.0/chat.zaun.poll-1.1.0.zbot
+gh secret set ZBOT_OFFICIAL_SIGNING_KEY --env zbot-release < official-bots.key
+gh workflow run release.yml --ref main
 ```
 
 Each release gets notes written by Workers AI from the bot's commits since its previous release
