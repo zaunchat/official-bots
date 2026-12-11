@@ -5,8 +5,9 @@
 //!
 //! How the code is laid out (every official bot follows it):
 //!
-//! - `lib.rs` (this file): the bot's state, the [`Bot`] impl, which only hands each event to its
-//!   handler, and the [`Framework`] impl, which routes the commands (`zaun_bot::framework`).
+//! - `lib.rs` (this file): the bot's state, the [`EventHandler`] impl, which only hands each
+//!   event to its handler, and the [`Framework`] impl, which routes the commands
+//!   (`zaun_bot::framework`).
 //! - `commands/`: one file per slash command, holding its definition and its handlers.
 //! - `events/`: one file per kind of event the bot reacts to.
 //! - `settings.rs`: what the owner set up and how a welcome is filled in, with no host calls,
@@ -43,10 +44,10 @@ impl Welcome {
 
     /// The channel welcome for a member, filled in. It notifies them when the message
     /// mentions them.
-    pub fn channel_welcome(&self, member_id: &str, name: &str) -> Reply {
+    pub fn channel_welcome(&self, member_id: &str, name: &str) -> CreateMessage {
         let (text, mentions) =
             settings::fill(self.settings.message(), &mention::member(member_id), name);
-        let reply = Reply::new().content(text);
+        let reply = CreateMessage::new().content(text);
         if mentions {
             reply.mention_member(member_id.to_owned())
         } else {
@@ -55,13 +56,15 @@ impl Welcome {
     }
 }
 
-impl Bot for Welcome {
-    fn on_start(&mut self, _: &Config) {
+impl EventHandler for Welcome {
+    fn start(&mut self, _: &Context, _: &Config) -> Result {
         self.settings = store::load();
+        Ok(())
     }
 
-    fn on_member_join(&mut self, ctx: EventContext, member: Member) {
-        events::member_joined::handle(self, &ctx, &member);
+    fn member_add(&mut self, ctx: &Context, member: Member) -> Result {
+        events::member_joined::handle(self, ctx, &member);
+        Ok(())
     }
 }
 

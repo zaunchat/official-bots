@@ -16,7 +16,7 @@ pub const fn fresh(joined_at: u64, now: u64) -> bool {
 
 use crate::{Welcome, settings};
 
-pub fn handle(bot: &Welcome, ctx: &EventContext, member: &Member) {
+pub fn handle(bot: &Welcome, ctx: &Context, member: &Member) {
     if member.is_bot() || !bot.settings.active() {
         return;
     }
@@ -52,5 +52,62 @@ mod tests {
         assert!(!fresh(1_000, 1_001 + STALE_MS));
         // A clock a little behind the host's is no reason to stay quiet.
         assert!(fresh(5_000, 1_000));
+    }
+
+    fn member(bot_id: Option<&str>, joined_at: u64) -> Member {
+        Member {
+            member_id: "NEW".to_owned(),
+            display_name: "Ada".to_owned(),
+            role_ids: vec![],
+            joined_at,
+            bot_id: bot_id.map(str::to_owned),
+            voice_channel: None,
+            status_text: None,
+            status_emoji: None,
+        }
+    }
+
+    fn welcoming() -> Welcome {
+        Welcome {
+            settings: settings::Settings {
+                channel: Some("WELCOME".to_owned()),
+                channel_name: None,
+                message: Some("Hi {member}".to_owned()),
+                dm: Some("Hello {name}".to_owned()),
+            },
+        }
+    }
+
+    /// A new member gets the channel welcome (mentioning them) and the direct message.
+    #[test]
+    fn a_new_member_is_welcomed_in_the_channel_and_by_dm() {
+        zaun_bot::testing::reset();
+        let dm: core::result::Result<(String, String), HostError> =
+            Ok(("DM".to_owned(), "M2".to_owned()));
+        zaun_bot::testing::answer("messages.dm", dm);
+        handle(&welcoming(), &Context::default(), &member(None, now_ms()));
+        let calls = zaun_bot::testing::calls();
+        let names: Vec<_> = calls.iter().map(|c| c.name).collect();
+        assert_eq!(names, ["messages.send", "messages.dm"]);
+        assert_eq!(calls[0].args[0], "\"WELCOME\"");
+        assert!(calls[0].args[1].contains("Hi <@NEW>"));
+        assert!(
+            calls[0].args[1].contains("\"NEW\""),
+            "the welcome notifies them"
+        );
+        assert_eq!(calls[1].args[0], "\"NEW\"");
+        assert!(calls[1].args[1].contains("Hello Ada"));
+    }
+
+    /// Bots are not welcomed (an old join only logs, which needs a host: see `fresh`).
+    #[test]
+    fn bots_are_left_alone() {
+        zaun_bot::testing::reset();
+        handle(
+            &welcoming(),
+            &Context::default(),
+            &member(Some("B"), now_ms()),
+        );
+        assert!(zaun_bot::testing::calls().is_empty());
     }
 }
